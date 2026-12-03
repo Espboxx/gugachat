@@ -774,6 +774,8 @@ val ZhStrings = AppStrings(
         novelaiTitle = "NovelAI 参数",
         novelaiNegative = "负面提示词",
         novelaiQualityToggle = "质量标签",
+        novelaiDecrisper = "Decrisper",
+        novelaiDecrisperHint = "Decrisper：降低高引导系数下的色彩过饱和与锐化伪影",
         novelaiSize = "尺寸",
         novelaiSteps = "步数",
         novelaiScale = "引导系数 (Scale)",
@@ -785,6 +787,9 @@ val ZhStrings = AppStrings(
         novelaiCharacters = "角色提示词 (V4/V5)",
         novelaiAddCharacter = "添加角色",
         novelaiUseCoords = "启用角色坐标",
+        promptExpand = "放大",
+        promptCollapse = "收起",
+        promptCharCount = "{count} 字",
         inspireCategories = mapOf(
             "all" to "全部",
             "portrait" to "人像写真",

@@ -46,6 +46,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -56,6 +57,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -78,6 +80,7 @@ import com.gugachat.app.core.theme.GuSearchableListBox
 import com.gugachat.app.core.theme.GuSelectableListRow
 import com.gugachat.app.core.theme.GuSheetHeader
 import com.gugachat.app.core.theme.LocalAppTheme
+import com.gugachat.app.core.util.ClipboardUtils
 import com.gugachat.app.core.util.FuzzyMatcher
 import com.gugachat.app.domain.chat.FreeQuotaUtils
 import com.gugachat.app.domain.images.OnlineImageStudioUtils
@@ -104,6 +107,7 @@ fun ImageCreateSheet(
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
     val c = theme.colors
+    val ctx = LocalContext.current
     val isZh = strings.language == AppLanguage.ZH
 
     val activeKey = state.keys.firstOrNull { it.id == state.selectedKeyId }
@@ -134,6 +138,17 @@ fun ImageCreateSheet(
     var expandedPicker by remember { mutableStateOf<String?>(null) }
     var groupSearch by remember { mutableStateOf("") }
     var modelSearch by remember { mutableStateOf("") }
+    var expandTarget by remember { mutableStateOf<PromptExpandTarget?>(null) }
+
+    LaunchedEffect(expandTarget, state.novelaiParams.characters.size) {
+        val t = expandTarget
+        val invalidChar = when (t) {
+            is PromptExpandTarget.NovelAICharacterPrompt -> t.index !in state.novelaiParams.characters.indices
+            is PromptExpandTarget.NovelAICharacterNegative -> t.index !in state.novelaiParams.characters.indices
+            else -> false
+        }
+        if (invalidChar) expandTarget = null
+    }
 
     val filteredKeys = remember(state.keys, groupSearch) {
         FuzzyMatcher.filterAndRank(state.keys, groupSearch) { key ->
@@ -159,6 +174,89 @@ fun ImageCreateSheet(
     val canSubmit = state.prompt.isNotBlank() && activeKey != null && activeModel != null && !state.isSubmitting
     val totalRefs = state.referenceUploads.size + state.referenceAssets.size
     val modelHasFree = activeModel != null && FreeQuotaUtils.hasAvailableFreeQuota(activeModel.free_quota)
+
+    expandTarget?.let { target ->
+        val modelSubtitle = activeModel?.id?.takeIf { it.isNotBlank() }
+        when (target) {
+            PromptExpandTarget.MainPrompt -> PromptFullscreenEditorDialog(
+                title = strings.images.promptLabel,
+                subtitle = modelSubtitle,
+                value = state.prompt,
+                placeholder = strings.images.promptPlaceholder,
+                onValueChange = onPromptChange,
+                onCopy = {
+                    ClipboardUtils.copyText(ctx, "prompt", state.prompt)
+                    container.toastController.show(strings.common.copied)
+                },
+                onDismiss = { expandTarget = null },
+            )
+
+            PromptExpandTarget.NovelAINegative -> PromptFullscreenEditorDialog(
+                title = strings.images.novelaiNegative,
+                subtitle = modelSubtitle,
+                value = state.novelaiParams.negativePrompt,
+                placeholder = if (isZh) "输入不想出现的画面元素…" else "Enter undesired content…",
+                onValueChange = { v -> onUpdateNovelAI { it.copy(negativePrompt = v) } },
+                onCopy = {
+                    ClipboardUtils.copyText(ctx, "negative_prompt", state.novelaiParams.negativePrompt)
+                    container.toastController.show(strings.common.copied)
+                },
+                onDismiss = { expandTarget = null },
+            )
+
+            is PromptExpandTarget.NovelAICharacterPrompt -> {
+                val ch = state.novelaiParams.characters.getOrNull(target.index)
+                if (ch != null) {
+                    PromptFullscreenEditorDialog(
+                        title = if (isZh) "角色 #${target.index + 1} 提示词" else "Character #${target.index + 1} Prompt",
+                        subtitle = modelSubtitle,
+                        value = ch.prompt,
+                        placeholder = if (isZh) "角色提示词（如：1girl, silver hair, red eyes…）" else "Character prompt (e.g. 1girl, silver hair…)",
+                        onValueChange = { p ->
+                            onUpdateNovelAI { cur ->
+                                cur.copy(
+                                    characters = cur.characters.mapIndexed { i, old ->
+                                        if (i == target.index) old.copy(prompt = p) else old
+                                    },
+                                )
+                            }
+                        },
+                        onCopy = {
+                            ClipboardUtils.copyText(ctx, "char_prompt", ch.prompt)
+                            container.toastController.show(strings.common.copied)
+                        },
+                        onDismiss = { expandTarget = null },
+                    )
+                }
+            }
+
+            is PromptExpandTarget.NovelAICharacterNegative -> {
+                val ch = state.novelaiParams.characters.getOrNull(target.index)
+                if (ch != null) {
+                    PromptFullscreenEditorDialog(
+                        title = if (isZh) "角色 #${target.index + 1} 负面提示词" else "Character #${target.index + 1} Negative",
+                        subtitle = modelSubtitle,
+                        value = ch.negativePrompt,
+                        placeholder = if (isZh) "角色负面提示词（选填）" else "Character undesired content (optional)",
+                        onValueChange = { np ->
+                            onUpdateNovelAI { cur ->
+                                cur.copy(
+                                    characters = cur.characters.mapIndexed { i, old ->
+                                        if (i == target.index) old.copy(negativePrompt = np) else old
+                                    },
+                                )
+                            }
+                        },
+                        onCopy = {
+                            ClipboardUtils.copyText(ctx, "char_negative_prompt", ch.negativePrompt)
+                            container.toastController.show(strings.common.copied)
+                        },
+                        onDismiss = { expandTarget = null },
+                    )
+                }
+            }
+        }
+    }
 
     GuModalBottomSheet(
         onDismissRequest = onDismiss,
@@ -331,16 +429,31 @@ fun ImageCreateSheet(
                             fontSize = 11.5.sp,
                             fontWeight = FontWeight.SemiBold,
                         )
-                        if (state.prompt.isNotEmpty()) {
-                            Text(
-                                text = strings.common.clear,
-                                color = c.muted,
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Medium,
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(6.dp))
-                                    .clickable { onPromptChange("") }
-                                    .padding(horizontal = 6.dp, vertical = 2.dp),
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            if (state.prompt.isNotEmpty()) {
+                                Text(
+                                    text = strings.images.promptCharCount.fmt("count" to state.prompt.length),
+                                    color = c.muted,
+                                    fontSize = 11.sp,
+                                    style = TextStyle(fontFeatureSettings = "tnum"),
+                                )
+                                Text(
+                                    text = strings.common.clear,
+                                    color = c.ink,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Medium,
+                                    modifier = Modifier
+                                        .clip(RoundedCornerShape(999.dp))
+                                        .background(c.surfaceSoft)
+                                        .clickable { onPromptChange("") }
+                                        .padding(horizontal = 8.dp, vertical = 3.dp),
+                                )
+                            }
+                            PromptExpandPillButton(
+                                onClick = { expandTarget = PromptExpandTarget.MainPrompt },
                             )
                         }
                     }
@@ -593,6 +706,9 @@ fun ImageCreateSheet(
                         params = state.novelaiParams,
                         onChange = onUpdateNovelAI,
                         upstreamModel = activeModel?.parameter_schema?.upstream_model,
+                        onExpandNegativePrompt = { expandTarget = PromptExpandTarget.NovelAINegative },
+                        onExpandCharacterPrompt = { idx -> expandTarget = PromptExpandTarget.NovelAICharacterPrompt(idx) },
+                        onExpandCharacterNegativePrompt = { idx -> expandTarget = PromptExpandTarget.NovelAICharacterNegative(idx) },
                     )
 
                     if (maxCount > 1) {
@@ -654,7 +770,7 @@ fun ImageCreateSheet(
                 ) {
                     GuBadge(
                         text = strings.images.estimatePrefix.fmt("cost" to costEstimate.label),
-                        variant = if (costEstimate.isFreeByQuota || costEstimate.isOpusFree) GuBadgeVariant.EMERALD else GuBadgeVariant.HONEY,
+                        variant = if (costEstimate.isFreeByQuota) GuBadgeVariant.EMERALD else GuBadgeVariant.HONEY,
                     )
                     GuMetaText(
                         text = buildString {
@@ -691,6 +807,13 @@ fun ImageCreateSheet(
             }
         }
     }
+}
+
+private sealed interface PromptExpandTarget {
+    data object MainPrompt : PromptExpandTarget
+    data object NovelAINegative : PromptExpandTarget
+    data class NovelAICharacterPrompt(val index: Int) : PromptExpandTarget
+    data class NovelAICharacterNegative(val index: Int) : PromptExpandTarget
 }
 
 @Composable

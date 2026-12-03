@@ -44,6 +44,7 @@ data class NovelAIParams(
     val smDyn: Boolean = false,
     val varietyPlus: Boolean = false,
     val qualityToggle: Boolean = true,
+    val dynamicThresholding: Boolean = false,
     val ucPreset: Int = 0, // 0=Heavy, 1=Light, 2=Human Focus, 3=None
     val strength: Double = 0.7,
     val noise: Double = 0.0,
@@ -229,6 +230,7 @@ object OnlineImageNovelAI {
             put("noise_schedule", normalizedSchedule)
             put("ucPreset", params.ucPreset.coerceIn(0, 4))
             put("qualityToggle", params.qualityToggle)
+            put("dynamic_thresholding", params.dynamicThresholding)
             params.seed?.takeIf { it in 0L..MAX_SEED }?.let { put("seed", it) }
 
             if (version == NovelAIVersion.V3) {
@@ -286,6 +288,10 @@ object OnlineImageNovelAI {
             ?: raw.doubleOrNull("skip_cfg_above_sigma")?.let { it > 0.0 }
             ?: base.varietyPlus
         val qualityToggle = raw.boolOrNull("qualityToggle") ?: raw.boolOrNull("quality_toggle") ?: base.qualityToggle
+        val dynamicThresholding = raw.boolOrNull("dynamic_thresholding")
+            ?: raw.boolOrNull("dynamicThresholding")
+            ?: raw.boolOrNull("decrisper")
+            ?: base.dynamicThresholding
         val ucPreset = (raw.intOrNull("ucPreset") ?: raw.intOrNull("uc_preset") ?: base.ucPreset).coerceIn(0, 4)
         val strength = (raw.doubleOrNull("strength") ?: base.strength).coerceIn(0.01, 0.99)
         val noise = (raw.doubleOrNull("noise") ?: base.noise).coerceIn(0.0, 0.99)
@@ -321,6 +327,7 @@ object OnlineImageNovelAI {
             smDyn = smDyn,
             varietyPlus = varietyPlus,
             qualityToggle = qualityToggle,
+            dynamicThresholding = dynamicThresholding,
             ucPreset = ucPreset,
             strength = strength,
             noise = noise,

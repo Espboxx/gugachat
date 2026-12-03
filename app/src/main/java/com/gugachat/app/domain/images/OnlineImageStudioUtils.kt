@@ -8,7 +8,6 @@ import com.gugachat.app.domain.chat.FreeQuotaUtils
 data class ImageCostEstimate(
     val amountUsd: Double?,
     val isFreeByQuota: Boolean,
-    val isOpusFree: Boolean,
     val label: String,
 )
 
@@ -88,13 +87,12 @@ object OnlineImageStudioUtils {
         isZh: Boolean = true,
     ): ImageCostEstimate {
         if (model == null) {
-            return ImageCostEstimate(null, isFreeByQuota = false, isOpusFree = false, label = "-")
+            return ImageCostEstimate(null, isFreeByQuota = false, label = "-")
         }
         if (FreeQuotaUtils.hasAvailableFreeQuota(model.free_quota)) {
             return ImageCostEstimate(
                 amountUsd = 0.0,
                 isFreeByQuota = true,
-                isOpusFree = false,
                 label = if (isZh) "限免额可用 (\$0.00)" else "Free Quota (\$0.00)",
             )
         }
@@ -109,41 +107,10 @@ object OnlineImageStudioUtils {
             else -> 1.0
         }
 
-        if (isNovelAIModel(model)) {
-            val (w, h) = if (novelAIWidth != null && novelAIHeight != null) {
-                novelAIWidth to novelAIHeight
-            } else {
-                computeCanvasDimensions(aspectRatio, resolution, model)
-            }
-            val pixels = w.toLong() * h.toLong()
-            val opusFree = pricing?.opus_free_tier == true && pixels <= 1048576L && novelAISteps <= 28
-            if (opusFree) {
-                return ImageCostEstimate(
-                    amountUsd = 0.0,
-                    isFreeByQuota = false,
-                    isOpusFree = true,
-                    label = if (isZh) "Opus 免费档 (\$0.00)" else "Opus Free (\$0.00)",
-                )
-            }
-            val anlasPerImg = NovelAICostCalculator.estimateAnlasPerImage(w, h, novelAISteps)
-            val anlasUsd = pricing?.anlas_usd ?: 0.002
-            val profitMult = pricing?.profit_multiplier ?: 1.0
-            val estUsd = anlasPerImg * anlasUsd * safeCount * profitMult * rateMult
-            return ImageCostEstimate(
-                amountUsd = estUsd,
-                isFreeByQuota = false,
-                isOpusFree = false,
-                label = formatUsdEstimate(estUsd),
-            )
-        }
-
-        if (pricing?.fixed_price_usd != null && pricing.fixed_price_usd > 0.0) {
-            val usd = pricing.fixed_price_usd * safeCount * rateMult
-            return ImageCostEstimate(usd, false, false, formatUsdEstimate(usd))
-        }
-
         val matchedHint = keyPricing?.model_prices?.firstOrNull { hint ->
-            hint.models.any { pat -> pat.equals(model.id, ignoreCase = true) || model.id.contains(pat, ignoreCase = true) }
+            hint.models.any { pat -> pat.equals(model.id, ignoreCase = true) }
+        } ?: keyPricing?.model_prices?.firstOrNull { hint ->
+            hint.models.any { pat -> pat.isNotBlank() && model.id.contains(pat, ignoreCase = true) }
         }
         val resKey = resolution.uppercase()
         val unitFromTier = matchedHint?.tiers?.get(resKey)
@@ -159,15 +126,41 @@ object OnlineImageStudioUtils {
 
         val rawUnit = unitFromTier ?: unitFromRes
         if (rawUnit != null && rawUnit > 0.0) {
-            val isPerReq = matchedHint?.billing_mode == "per_request" || matchedHint?.per_request_price != null && matchedHint.image_price == null
+            val isPerReq = when {
+                matchedHint?.billing_mode.equals("per_request", ignoreCase = true) -> true
+                matchedHint?.billing_mode.equals("image", ignoreCase = true) ||
+                    matchedHint?.billing_mode.equals("per_image", ignoreCase = true) -> false
+                else -> matchedHint?.per_request_price != null && matchedHint.image_price == null
+            }
             val usd = (if (isPerReq) rawUnit else rawUnit * safeCount) * rateMult
-            return ImageCostEstimate(usd, false, false, formatUsdEstimate(usd))
+            return ImageCostEstimate(usd, isFreeByQuota = false, label = formatUsdEstimate(usd))
+        }
+
+        if (pricing?.fixed_price_usd != null && pricing.fixed_price_usd > 0.0) {
+            val usd = pricing.fixed_price_usd * safeCount * rateMult
+            return ImageCostEstimate(usd, isFreeByQuota = false, label = formatUsdEstimate(usd))
+        }
+
+        if (isNovelAIModel(model)) {
+            val (w, h) = if (novelAIWidth != null && novelAIHeight != null) {
+                novelAIWidth to novelAIHeight
+            } else {
+                computeCanvasDimensions(aspectRatio, resolution, model)
+            }
+            val anlasPerImg = NovelAICostCalculator.estimateAnlasPerImage(w, h, novelAISteps)
+            val anlasUsd = pricing?.anlas_usd ?: 0.002
+            val profitMult = pricing?.profit_multiplier ?: 1.0
+            val estUsd = anlasPerImg * anlasUsd * safeCount * profitMult * rateMult
+            return ImageCostEstimate(
+                amountUsd = estUsd,
+                isFreeByQuota = false,
+                label = formatUsdEstimate(estUsd),
+            )
         }
 
         return ImageCostEstimate(
             amountUsd = null,
             isFreeByQuota = false,
-            isOpusFree = false,
             label = if (isZh) "按模型计费" else "Pay-as-you-go",
         )
     }

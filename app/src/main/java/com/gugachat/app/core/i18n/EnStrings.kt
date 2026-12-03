@@ -774,6 +774,8 @@ val EnStrings = AppStrings(
         novelaiTitle = "NovelAI Settings",
         novelaiNegative = "Undesired Content",
         novelaiQualityToggle = "Quality Tags",
+        novelaiDecrisper = "Decrisper",
+        novelaiDecrisperHint = "Decrisper: reduces oversaturation and artifacts at high Guidance Scale",
         novelaiSize = "Size",
         novelaiSteps = "Steps",
         novelaiScale = "Guidance Scale",
@@ -785,6 +787,9 @@ val EnStrings = AppStrings(
         novelaiCharacters = "Character Prompts (V4/V5)",
         novelaiAddCharacter = "Add Character",
         novelaiUseCoords = "Use Coordinates",
+        promptExpand = "Expand",
+        promptCollapse = "Collapse",
+        promptCharCount = "{count} chars",
         inspireCategories = mapOf(
             "all" to "All",
             "portrait" to "Portrait",

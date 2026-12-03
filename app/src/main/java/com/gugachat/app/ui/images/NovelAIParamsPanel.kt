@@ -52,15 +52,18 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.gugachat.app.core.i18n.AppLanguage
 import com.gugachat.app.core.i18n.LocalAppStrings
+import com.gugachat.app.core.i18n.fmt
 import com.gugachat.app.core.theme.GuBadge
 import com.gugachat.app.core.theme.GuBadgeVariant
 import com.gugachat.app.core.theme.GuButton
@@ -95,6 +98,9 @@ fun NovelAIParamsPanel(
     params: NovelAIParams,
     onChange: ((NovelAIParams) -> NovelAIParams) -> Unit,
     upstreamModel: String? = null,
+    onExpandNegativePrompt: (() -> Unit)? = null,
+    onExpandCharacterPrompt: ((Int) -> Unit)? = null,
+    onExpandCharacterNegativePrompt: ((Int) -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
@@ -163,14 +169,88 @@ fun NovelAIParamsPanel(
                 GuBadge(text = version.label, variant = GuBadgeVariant.BLUE)
             }
 
-            GuTextField(
-                value = params.negativePrompt,
-                onValueChange = { v -> onChange { it.copy(negativePrompt = v) } },
-                label = strings.images.novelaiNegative,
-                singleLine = false,
-                minLines = 2,
-                maxLines = 4,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = strings.images.novelaiNegative,
+                        color = c.ink,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (params.negativePrompt.isNotEmpty()) {
+                            Text(
+                                text = strings.images.promptCharCount.fmt("count" to params.negativePrompt.length),
+                                color = c.muted,
+                                fontSize = 11.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                            Text(
+                                text = strings.common.clear,
+                                color = c.ink,
+                                fontSize = 11.sp,
+                                fontWeight = FontWeight.Medium,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .background(c.surfaceSoft)
+                                    .clickable { onChange { it.copy(negativePrompt = "") } }
+                                    .padding(horizontal = 8.dp, vertical = 3.dp),
+                            )
+                        }
+                        if (onExpandNegativePrompt != null) {
+                            PromptExpandPillButton(onClick = onExpandNegativePrompt, compact = true)
+                        }
+                    }
+                }
+                GuTextField(
+                    value = params.negativePrompt,
+                    onValueChange = { v -> onChange { it.copy(negativePrompt = v) } },
+                    placeholder = if (isZh) "输入不想出现的画面元素…" else "Enter undesired content…",
+                    singleLine = false,
+                    minLines = 2,
+                    maxLines = 4,
+                )
+            }
+
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    NovelAICheckboxTile(
+                        label = strings.images.novelaiQualityToggle,
+                        checked = params.qualityToggle,
+                        onCheckedChange = { q -> onChange { it.copy(qualityToggle = q) } },
+                        modifier = Modifier.weight(1f),
+                    )
+                    NovelAICheckboxTile(
+                        label = strings.images.novelaiDecrisper,
+                        checked = params.dynamicThresholding,
+                        onCheckedChange = { d -> onChange { it.copy(dynamicThresholding = d) } },
+                        modifier = Modifier.weight(1f),
+                    )
+                }
+                AnimatedVisibility(visible = params.dynamicThresholding) {
+                    Text(
+                        text = strings.images.novelaiDecrisperHint,
+                        color = c.primarySoftInk,
+                        fontSize = 11.sp,
+                        lineHeight = 15.5.sp,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .background(c.primarySoft.copy(alpha = 0.55f))
+                            .padding(horizontal = 10.dp, vertical = 6.dp),
+                    )
+                }
+            }
 
             // Character Prompts & Positions (V4 / V4.5 / V5) — directly visible at top level
             if (version != NovelAIVersion.V3) {
@@ -217,6 +297,8 @@ fun NovelAIParamsPanel(
                     onToggleUseCoords = { enabled ->
                         onChange { it.copy(useCoords = enabled) }
                     },
+                    onExpandCharacterPrompt = onExpandCharacterPrompt,
+                    onExpandCharacterNegativePrompt = onExpandCharacterNegativePrompt,
                 )
                 HorizontalDivider(
                     thickness = theme.borderWidth,
@@ -378,15 +460,6 @@ fun NovelAIParamsPanel(
                 )
 
                 Column {
-                    GuSwitchRow(
-                        label = strings.images.novelaiQualityToggle,
-                        checked = params.qualityToggle,
-                        onCheckedChange = { q -> onChange { it.copy(qualityToggle = q) } },
-                    )
-                    HorizontalDivider(
-                        thickness = theme.borderWidth,
-                        color = c.border.copy(alpha = 0.65f),
-                    )
                     if (version == NovelAIVersion.V3) {
                         GuSwitchRow(
                             label = "SMEA (sm)",
@@ -452,6 +525,8 @@ private fun NovelAICharactersSection(
     onUpdateCharacter: (Int, (NovelAICharacterPrompt) -> NovelAICharacterPrompt) -> Unit,
     onDeleteCharacter: (Int) -> Unit,
     onToggleUseCoords: (Boolean) -> Unit,
+    onExpandCharacterPrompt: ((Int) -> Unit)? = null,
+    onExpandCharacterNegativePrompt: ((Int) -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
@@ -521,6 +596,8 @@ private fun NovelAICharactersSection(
                         onUpdateCharacter(idx) { it.copy(centerX = nx, centerY = ny) }
                     },
                     onDelete = { onDeleteCharacter(idx) },
+                    onExpandPrompt = onExpandCharacterPrompt?.let { cb -> { cb(idx) } },
+                    onExpandNegative = onExpandCharacterNegativePrompt?.let { cb -> { cb(idx) } },
                 )
             }
 
@@ -628,6 +705,8 @@ private fun NovelAICharacterCard(
     onNegativeChange: (String) -> Unit,
     onCoordChange: (Float, Float) -> Unit,
     onDelete: () -> Unit,
+    onExpandPrompt: (() -> Unit)? = null,
+    onExpandNegative: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
@@ -662,7 +741,7 @@ private fun NovelAICharacterCard(
             modifier = Modifier
                 .fillMaxWidth()
                 .padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp),
+            verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
             Row(
                 verticalAlignment = Alignment.CenterVertically,
@@ -700,23 +779,83 @@ private fun NovelAICharacterCard(
                 )
             }
 
-            GuTextField(
-                value = character.prompt,
-                onValueChange = onPromptChange,
-                placeholder = if (isZh) "角色提示词（如：1girl, silver hair, red eyes…）" else "Character prompt (e.g. 1girl, silver hair…)",
-                singleLine = false,
-                minLines = 1,
-                maxLines = 3,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (isZh) "角色提示词" else "Character Prompt",
+                        color = c.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (character.prompt.isNotEmpty()) {
+                            Text(
+                                text = strings.images.promptCharCount.fmt("count" to character.prompt.length),
+                                color = c.muted,
+                                fontSize = 10.5.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                        if (onExpandPrompt != null) {
+                            PromptExpandPillButton(onClick = onExpandPrompt, compact = true)
+                        }
+                    }
+                }
+                GuTextField(
+                    value = character.prompt,
+                    onValueChange = onPromptChange,
+                    placeholder = if (isZh) "角色提示词（如：1girl, silver hair, red eyes…）" else "Character prompt (e.g. 1girl, silver hair…)",
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 3,
+                )
+            }
 
-            GuTextField(
-                value = character.negativePrompt,
-                onValueChange = onNegativeChange,
-                placeholder = if (isZh) "角色负面提示词（选填）" else "Character undesired content (optional)",
-                singleLine = false,
-                minLines = 1,
-                maxLines = 2,
-            )
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    Text(
+                        text = if (isZh) "角色负面提示词" else "Character Negative",
+                        color = c.muted,
+                        fontSize = 11.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    ) {
+                        if (character.negativePrompt.isNotEmpty()) {
+                            Text(
+                                text = strings.images.promptCharCount.fmt("count" to character.negativePrompt.length),
+                                color = c.muted,
+                                fontSize = 10.5.sp,
+                                style = TextStyle(fontFeatureSettings = "tnum"),
+                            )
+                        }
+                        if (onExpandNegative != null) {
+                            PromptExpandPillButton(onClick = onExpandNegative, compact = true)
+                        }
+                    }
+                }
+                GuTextField(
+                    value = character.negativePrompt,
+                    onValueChange = onNegativeChange,
+                    placeholder = if (isZh) "角色负面提示词（选填）" else "Character undesired content (optional)",
+                    singleLine = false,
+                    minLines = 1,
+                    maxLines = 2,
+                )
+            }
 
             Row(
                 modifier = Modifier.fillMaxWidth(),
@@ -953,6 +1092,54 @@ private fun sanitizeDecimalInput(raw: String): String {
         }
     }
     return sb.toString().take(5)
+}
+
+@Composable
+private fun NovelAICheckboxTile(
+    label: String,
+    checked: Boolean,
+    onCheckedChange: (Boolean) -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    val theme = LocalAppTheme.current
+    val c = theme.colors
+
+    Surface(
+        onClick = { onCheckedChange(!checked) },
+        shape = RoundedCornerShape(10.dp),
+        color = if (checked) c.primarySoft else c.surfaceSoft,
+        border = BorderStroke(
+            width = theme.borderWidth,
+            color = if (checked) c.primary.copy(alpha = 0.4f) else c.border,
+        ),
+        modifier = modifier.heightIn(min = 42.dp),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Checkbox(
+                checked = checked,
+                onCheckedChange = null,
+                colors = CheckboxDefaults.colors(
+                    checkedColor = c.primary,
+                    uncheckedColor = c.muted,
+                    checkmarkColor = Color.White,
+                ),
+            )
+            Text(
+                text = label,
+                color = if (checked) c.primarySoftInk else c.ink,
+                fontSize = 12.5.sp,
+                fontWeight = if (checked) FontWeight.Bold else FontWeight.SemiBold,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
 }
 
 @Composable

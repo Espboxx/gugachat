@@ -5,16 +5,18 @@ import com.gugachat.app.data.api.OnlineImageCanvasSizeDto
 import com.gugachat.app.data.api.OnlineImageKeyDto
 import com.gugachat.app.data.api.OnlineImageKeyPricingDto
 import com.gugachat.app.data.api.OnlineImageModelDto
+import com.gugachat.app.data.api.OnlineImageModelPriceHintDto
 import com.gugachat.app.data.api.OnlineImageParameterPricingDto
 import com.gugachat.app.data.api.OnlineImageParameterSchemaDto
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
 class OnlineImageStudioTest {
 
     @Test
-    fun estimateCost_respectsFreeQuotaOpusTierAndKeyPricing() {
+    fun estimateCost_respectsFreeQuotaServerPricingAndIgnoresOpusFreeTier() {
         val freeModel = OnlineImageModelDto(
             id = "gpt-image-1",
             provider = "openai",
@@ -25,17 +27,18 @@ class OnlineImageStudioTest {
         assertTrue(freeEst.isFreeByQuota)
         assertEquals(0.0, freeEst.amountUsd!!, 0.0001)
 
-        val naiModel = OnlineImageModelDto(
+        // Even when server schema sets opus_free_tier = true, follow real server pricing instead of $0.00 Opus Free.
+        val naiAnlasModel = OnlineImageModelDto(
             id = "nai-diffusion-4-5-full",
             provider = "novelai",
             transport = "novelai",
             parameter_schema = OnlineImageParameterSchemaDto(
-                pricing = OnlineImageParameterPricingDto(opus_free_tier = true, anlas_usd = 0.002),
+                pricing = OnlineImageParameterPricingDto(opus_free_tier = true, anlas_usd = 0.002, profit_multiplier = 1.0),
             ),
         )
-        val opusEst = OnlineImageStudioUtils.estimateGenerationCost(
+        val naiAnlasEst = OnlineImageStudioUtils.estimateGenerationCost(
             null,
-            naiModel,
+            naiAnlasModel,
             "2:3",
             "1K",
             1,
@@ -43,8 +46,106 @@ class OnlineImageStudioTest {
             novelAIWidth = 832,
             novelAIHeight = 1216,
         )
-        assertTrue(opusEst.isOpusFree)
-        assertEquals(0.0, opusEst.amountUsd!!, 0.0001)
+        assertFalse(naiAnlasEst.isFreeByQuota)
+        assertTrue(naiAnlasEst.amountUsd!! > 0.0)
+        assertFalse(naiAnlasEst.label.contains("Opus", ignoreCase = true))
+
+        // Explicit server fixed_price_usd on NovelAI model takes priority over Anlas fallback.
+        val naiFixedModel = naiAnlasModel.copy(
+            parameter_schema = OnlineImageParameterSchemaDto(
+                pricing = OnlineImageParameterPricingDto(
+                    opus_free_tier = true,
+                    fixed_price_usd = 0.01,
+                    anlas_usd = 0.002,
+                ),
+            ),
+        )
+        val naiFixedEst = OnlineImageStudioUtils.estimateGenerationCost(
+            OnlineImageKeyDto(id = 1L, name = "novelai", pricing = OnlineImageKeyPricingDto(rate_multiplier = 1.0)),
+            naiFixedModel,
+            "2:3",
+            "1K",
+            2,
+            novelAISteps = 28,
+            novelAIWidth = 832,
+            novelAIHeight = 1216,
+        )
+        assertEquals(0.02, naiFixedEst.amountUsd!!, 0.0001)
+        assertEquals("~$0.02", naiFixedEst.label)
+
+        // Explicit server key model_prices overrides catalog fixed_price_usd & opus_free_tier,
+        // prefers exact model match over prefix substring, and respects billing_mode="image" count scaling.
+        val serverNaiKey = OnlineImageKeyDto(
+            id = -118L,
+            name = "novelai",
+            pricing = OnlineImageKeyPricingDto(
+                rate_multiplier = 1.0,
+                model_prices = listOf(
+                    OnlineImageModelPriceHintDto(
+                        models = listOf("nai-diffusion-5-full", "nai-diffusion-5-curated"),
+                        billing_mode = "image",
+                        per_request_price = 0.05,
+                    ),
+                    OnlineImageModelPriceHintDto(
+                        models = listOf("nai-diffusion-5-full-medium"),
+                        billing_mode = "image",
+                        per_request_price = 0.02,
+                    ),
+                    OnlineImageModelPriceHintDto(
+                        models = listOf("nai-diffusion-4-5-full", "nai-diffusion-3"),
+                        billing_mode = "image",
+                        per_request_price = 0.006,
+                    ),
+                ),
+            ),
+        )
+        val nai45WithCatalogFallback = naiAnlasModel.copy(
+            parameter_schema = OnlineImageParameterSchemaDto(
+                pricing = OnlineImageParameterPricingDto(
+                    billing_mode = "per_image",
+                    fixed_price_usd = 0.09,
+                    opus_free_tier = true,
+                ),
+            ),
+        )
+        val nai45Est = OnlineImageStudioUtils.estimateGenerationCost(
+            serverNaiKey,
+            nai45WithCatalogFallback,
+            "2:3",
+            "1K",
+            1,
+            novelAISteps = 28,
+            novelAIWidth = 832,
+            novelAIHeight = 1216,
+        )
+        assertEquals(0.006, nai45Est.amountUsd!!, 0.0001)
+        assertEquals("~$0.006", nai45Est.label)
+
+        val nai45BatchEst = OnlineImageStudioUtils.estimateGenerationCost(
+            serverNaiKey,
+            nai45WithCatalogFallback,
+            "2:3",
+            "1K",
+            3,
+            novelAISteps = 28,
+            novelAIWidth = 832,
+            novelAIHeight = 1216,
+        )
+        assertEquals(0.018, nai45BatchEst.amountUsd!!, 0.0001)
+        assertEquals("~$0.018", nai45BatchEst.label)
+
+        val nai5MediumEst = OnlineImageStudioUtils.estimateGenerationCost(
+            serverNaiKey,
+            nai45WithCatalogFallback.copy(id = "nai-diffusion-5-full-medium"),
+            "2:3",
+            "1K",
+            1,
+            novelAISteps = 28,
+            novelAIWidth = 832,
+            novelAIHeight = 1216,
+        )
+        assertEquals(0.02, nai5MediumEst.amountUsd!!, 0.0001)
+        assertEquals("~$0.02", nai5MediumEst.label)
 
         val paidKey = OnlineImageKeyDto(
             id = -7L,

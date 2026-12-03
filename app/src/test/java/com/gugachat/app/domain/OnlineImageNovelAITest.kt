@@ -225,4 +225,49 @@ class OnlineImageNovelAITest {
         assertEquals("E5 (0.9, 0.9)", OnlineImageNovelAI.formatCoordinateLabel(0.9f, 0.9f))
         assertEquals("(0.25, 0.62)", OnlineImageNovelAI.formatCoordinateLabel(0.25f, 0.62f))
     }
+
+    @Test
+    fun decrisperDynamicThresholding_serializesParsesAliasesAndPreservesAcrossVersions() {
+        for (version in NovelAIVersion.entries) {
+            val defaults = OnlineImageNovelAI.defaultParamsForVersion(version)
+            assertFalse(defaults.dynamicThresholding)
+            val modelId = when (version) {
+                NovelAIVersion.V3 -> "nai-diffusion-3"
+                NovelAIVersion.V4 -> "nai-diffusion-4-full"
+                NovelAIVersion.V4_5 -> "nai-diffusion-5-full"
+            }
+            val defaultWire = OnlineImageNovelAI.buildNovelAIPayloadJsonObject(
+                prompt = "1girl, landscape",
+                params = defaults,
+                modelId = modelId,
+            )
+            assertTrue(defaultWire.keys.all { it in gatewayAllowedKeys })
+            assertEquals("false", defaultWire["dynamic_thresholding"]!!.jsonPrimitive.content)
+
+            val enabledWire = OnlineImageNovelAI.buildNovelAIPayloadJsonObject(
+                prompt = "1girl, landscape",
+                params = defaults.copy(dynamicThresholding = true),
+                modelId = modelId,
+            )
+            assertTrue(enabledWire.keys.all { it in gatewayAllowedKeys })
+            assertEquals("true", enabledWire["dynamic_thresholding"]!!.jsonPrimitive.content)
+            assertTrue(OnlineImageNovelAI.parseNovelAIParams(enabledWire, modelId = modelId).dynamicThresholding)
+        }
+
+        val camelAlias = buildJsonObject { put("dynamicThresholding", true) }
+        assertTrue(OnlineImageNovelAI.parseNovelAIParams(camelAlias, modelId = "nai-diffusion-5-full").dynamicThresholding)
+
+        val decrisperAlias = buildJsonObject { put("decrisper", true) }
+        assertTrue(OnlineImageNovelAI.parseNovelAIParams(decrisperAlias, modelId = "nai-diffusion-5-full").dynamicThresholding)
+
+        val v3WithDecrisper = OnlineImageNovelAI.defaultParamsForVersion(NovelAIVersion.V3).copy(
+            sm = true,
+            dynamicThresholding = true,
+        )
+        val adaptedToV5 = OnlineImageNovelAI.adaptParamsForVersion(v3WithDecrisper, NovelAIVersion.V4_5)
+        assertTrue(adaptedToV5.dynamicThresholding)
+        assertFalse(adaptedToV5.sm)
+        val adaptedBackToV3 = OnlineImageNovelAI.adaptParamsForVersion(adaptedToV5, NovelAIVersion.V3)
+        assertTrue(adaptedBackToV3.dynamicThresholding)
+    }
 }
