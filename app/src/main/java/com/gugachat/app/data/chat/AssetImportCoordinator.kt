@@ -378,7 +378,6 @@ class AssetImportCoordinator(
         withContext(Dispatchers.IO) {
             val extraPaths = listOfNotNull(
                 cardEntity?.avatarPath,
-                cardEntity?.spritePath,
             )
             val cardPng = RpCardCodec.exportCardToPngBytesFromPaths(
                 rp = rp,
@@ -409,9 +408,6 @@ class AssetImportCoordinator(
         }
 
         var avatarRelPath: String? = null
-        var spriteRelPath: String? = null
-        val expressionRelPaths = LinkedHashMap<String, String>()
-        var sceneBgRelPath: String? = null
 
         withContext(Dispatchers.IO) {
             if (isPng) {
@@ -420,34 +416,14 @@ class AssetImportCoordinator(
                 zipCardJson.avatarBytes?.let { b ->
                     avatarRelPath = saveMediaBytesSync(b, "avatar", zipCardJson.avatarExt)
                 }
-                zipCardJson.spriteBytes?.let { b ->
-                    spriteRelPath = saveMediaBytesSync(b, "sprite", zipCardJson.spriteExt)
-                }
-                zipCardJson.expressionSprites.forEach { (exprKey, payload) ->
-                    expressionRelPaths[exprKey] = saveMediaBytesSync(payload.first, "expr_${exprKey.take(12)}", payload.second)
-                }
-                zipCardJson.backgroundBytes?.let { b ->
-                    sceneBgRelPath = saveMediaBytesSync(b, "scene", zipCardJson.backgroundExt)
-                }
             }
         }
 
         val parsedCard = withContext(Dispatchers.Default) {
-            val parsedV4 = RpCardCodec.parseCardToV4(
+            RpCardCodec.parseCardToV4(
                 rawJson = rawJson,
                 avatarPath = avatarRelPath,
-                spritePath = spriteRelPath,
-                expressionSprites = expressionRelPaths,
             )
-            if (!sceneBgRelPath.isNullOrBlank()) {
-                parsedV4.copy(
-                    rpConfig = parsedV4.rpConfig.copy(
-                        state = parsedV4.rpConfig.state.copy(sceneImagePath = sceneBgRelPath),
-                    ),
-                )
-            } else {
-                parsedV4
-            }
         }
         return persistParsedCharacterCard(parsedCard)
     }
@@ -476,12 +452,6 @@ class AssetImportCoordinator(
                     createdAt = existingCard.createdAt,
                     favorite = existingCard.favorite,
                     avatarPath = parsed.card.avatarPath ?: existingCard.avatarPath,
-                    spritePath = parsed.card.spritePath ?: existingCard.spritePath,
-                    expressionSpritesJson = if (parsed.card.expressionSpritesJson != "{}") {
-                        parsed.card.expressionSpritesJson
-                    } else {
-                        existingCard.expressionSpritesJson
-                    },
                     primaryWorldbookId = persistedWorldbook?.id ?: existingCard.primaryWorldbookId,
                     updatedAt = System.currentTimeMillis(),
                 )

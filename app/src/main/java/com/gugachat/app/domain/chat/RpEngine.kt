@@ -15,7 +15,6 @@ private data class RpCastUpdateDto(
     val expression: String? = null,
     val status: String? = null,
     val inScene: Boolean? = null,
-    val stageSlot: String? = null,
 )
 
 @Serializable
@@ -104,19 +103,6 @@ data class RpTurnParseOutcome(
 )
 
 object RpEngine {
-    val STANDARD_EXPRESSIONS: List<String> = listOf(
-        "neutral",
-        "happy",
-        "shy",
-        "angry",
-        "sad",
-        "surprised",
-        "smirk",
-        "dark",
-    )
-    private val VALID_STAGE_SLOTS = setOf("left", "center", "right", "auto")
-    private val EXPLICIT_STAGE_SLOTS = setOf("left", "center", "right")
-    private val STAGE_SLOT_ORDER = mapOf("left" to 0, "center" to 1, "right" to 2)
     private val DICE_EXPR_RE = Regex("^\\s*(\\d*)\\s*[dD]\\s*(\\d+)\\s*([+-]\\s*\\d+)?\\s*$")
     private val MACRO_RE = Regex("\\{\\{\\s*(char|user|scene|time|weather|chapter)\\s*\\}\\}", RegexOption.IGNORE_CASE)
     private val STATE_TAG_RE = Regex("<rp_state>([\\s\\S]*?)</rp_state>", RegexOption.IGNORE_CASE)
@@ -386,7 +372,6 @@ object RpEngine {
     }
 
     internal fun playStyleTitle(playStyle: RpPlayStyle): String = when (playStyle) {
-        RpPlayStyle.chengguang -> "沉浸式互动剧场 / 视觉小说（橙光风格）"
         RpPlayStyle.tavern -> "深度角色沉浸互动（SillyTavern 酒馆风格）"
         RpPlayStyle.trpg -> "桌面角色扮演跑团（TRPG / GM 主持风格）"
     }
@@ -437,9 +422,6 @@ object RpEngine {
         sb.appendLine("1. 严格尊重玩家主权：禁止代替【${rp.playerName}】说出对白、决定内心想法或擅自代做重大抉择。")
         sb.appendLine("2. 若本回合包含骰子检定结果，必须忠实依据成败与大成功/大失败演绎客观后果。")
         when (rp.playStyle) {
-            RpPlayStyle.chengguang -> {
-                sb.appendLine("3. 【橙光剧场导演指令】注重高张力的 AVG 场景画面、光影氛围与角色微表情/肢体细节；对白力求潜台词与情绪起伏，每回合留出鲜明的戏剧钩子与多路线条件分支。")
-            }
             RpPlayStyle.tavern -> {
                 sb.appendLine("3. 【酒馆沉浸指令】始终以角色本人视角深度入戏，保持独特说话口癖、情绪惯性与人物弱点；让互动自然流动，避免生硬的任务清单腔或跳戏旁白。")
             }
@@ -564,7 +546,7 @@ object RpEngine {
         val suffixes = buildList {
             if (rp.enableStateHud) {
                 add(
-                    """<rp_state>{"scene":"场景名","time":"时间","weather":"天气","chapterTitle":"幕次标题(切幕时填)","actNumber":${rp.state.actNumber},"mood":"氛围","activeSpeaker":"本段主要发言NPC名","hpDelta":0,"mpDelta":0,"goldDelta":0,"statDeltas":{"属性名":0},"addItems":[],"removeItems":[],"addQuests":[],"completeQuests":[],"flags":{},"castUpdates":[{"name":"NPC名","affinityDelta":5,"mood":"心情","expression":"neutral|happy|shy|angry|sad|surprised|smirk|dark","status":"状态","inScene":true,"stageSlot":"auto"}]}</rp_state>""",
+                    """<rp_state>{"scene":"场景名","time":"时间","weather":"天气","chapterTitle":"幕次标题(切幕时填)","actNumber":${rp.state.actNumber},"mood":"氛围","activeSpeaker":"本段主要发言NPC名","hpDelta":0,"mpDelta":0,"goldDelta":0,"statDeltas":{"属性名":0},"addItems":[],"removeItems":[],"addQuests":[],"completeQuests":[],"flags":{},"castUpdates":[{"name":"NPC名","affinityDelta":5,"mood":"心情","status":"状态","inScene":true}]}</rp_state>""",
                 )
                 add(
                     """仅当故事抵达重要大结局（HE/BE/TE/NE）时额外追加：<rp_ending>{"code":"HE|BE|TE|NE","title":"结局名","summary":"结局寄语"}</rp_ending>""",
@@ -749,14 +731,11 @@ object RpEngine {
                                 val nextMood = upd.mood?.trim()?.takeIf { it.isNotEmpty() }
                                     ?: upd.expression?.trim()?.takeIf { it.isNotEmpty() }
                                     ?: char.mood
-                                val nextSlot = upd.stageSlot?.trim()?.lowercase()?.takeIf { it in VALID_STAGE_SLOTS }
-                                    ?: char.stageSlot
                                 char.copy(
                                     affinity = nextAff,
                                     mood = nextMood,
                                     status = upd.status?.trim()?.takeIf { it.isNotEmpty() } ?: char.status,
                                     inScene = upd.inScene ?: char.inScene,
-                                    stageSlot = nextSlot,
                                 )
                             }
                         }
@@ -974,198 +953,6 @@ object RpEngine {
         val tagged = CHOICES_TAG_RE.find(rawText)?.groupValues?.get(1)
         return parseChoicesJsonBody(tagged ?: rawText)
     }
-
-    fun resolveExpressionKey(mood: String?): String {
-        val m = mood?.trim()?.lowercase().orEmpty()
-        if (m.isEmpty()) return "neutral"
-        if (m in STANDARD_EXPRESSIONS) return m
-        return when {
-            containsAny(m, "黑化", "阴鸷", "杀意", "疯狂", "绝望", "崩坏", "狂气", "yandere", "sinister", "menacing", "obsessive", "despair", "dark") -> "dark"
-            containsAny(m, "得意", "腹黑", "似笑非笑", "玩味", "嘲讽", "戏谑", "挑眉", "坏笑", "smirk", "teasing", "sly", "cunning", "smug", "mischievous") -> "smirk"
-            containsAny(m, "生气", "怒", "冷笑", "戒备", "敌意", "居高临下", "愤怒", "愠", "不满", "凶", "冰冷", "angry", "furious", "hostile", "glare", "annoyed", "wary") -> "angry"
-            containsAny(m, "害羞", "脸红", "心动", "羞", "赧", "局促", "耳红", "微红", "shy", "blush", "embarrassed", "flustered", "bashful") -> "shy"
-            containsAny(m, "惊讶", "震惊", "错愕", "意外", "惊", "愣", "诧异", "surprised", "shock", "astonished", "startled", "amazed") -> "surprised"
-            containsAny(m, "悲伤", "难过", "哭", "愧疚", "失落", "黯然", "委屈", "忧伤", "哀", "痛心", "泪", "sad", "cry", "grief", "guilty", "sorrow", "melancholy") -> "sad"
-            containsAny(m, "开心", "笑", "愉悦", "跃跃欲试", "轻松", "喜", "温柔", "赞赏", "欣慰", "微醺", "惬意", "乐观", "happy", "smile", "joy", "cheerful", "pleased", "excited", "warm", "relaxed") -> "happy"
-            containsAny(m, "淡漠", "平静", "冷静", "沉静", "初遇", "凝重", "审视", "neutral", "calm", "composed", "stoic") -> "neutral"
-            else -> "neutral"
-        }
-    }
-
-    fun resolveCharacterSpritePath(character: RpCharacter, overrideMood: String? = null): String? {
-        val rawMood = overrideMood?.trim()?.takeIf { it.isNotEmpty() } ?: character.mood.trim()
-        if (rawMood.isNotEmpty()) {
-            character.expressionSprites.entries
-                .firstOrNull { it.key.equals(rawMood, ignoreCase = true) }
-                ?.value?.trim()?.takeIf { it.isNotEmpty() }
-                ?.let { return it }
-        }
-        val key = resolveExpressionKey(rawMood)
-        character.expressionSprites.entries
-            .firstOrNull { it.key.equals(key, ignoreCase = true) }
-            ?.value?.trim()?.takeIf { it.isNotEmpty() }
-            ?.let { return it }
-        character.expressionSprites.entries
-            .firstOrNull { it.key.equals("neutral", ignoreCase = true) }
-            ?.value?.trim()?.takeIf { it.isNotEmpty() }
-            ?.let { return it }
-        character.spritePath?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        character.avatarPath?.trim()?.takeIf { it.isNotEmpty() }?.let { return it }
-        return null
-    }
-
-    fun resolveStageCharacters(
-        cast: List<RpCharacter>,
-        activeSpeakerName: String?,
-    ): List<Pair<String, RpCharacter>> {
-        val present = cast.filter { it.inScene && !it.isPlayer }
-        if (present.isEmpty()) return emptyList()
-
-        val activeSpeaker = activeSpeakerName?.trim()?.takeIf { it.isNotEmpty() }?.let {
-            findCharacterByName(it, present)
-        }
-
-        val selected: List<RpCharacter> = if (present.size <= 3) {
-            present
-        } else {
-            val picked = ArrayList<RpCharacter>(3)
-            if (activeSpeaker != null) picked.add(activeSpeaker)
-            val remaining = present.filter { c -> picked.none { it.id == c.id } }
-            val prioritized = remaining.sortedByDescending { c ->
-                val hasSprite = if (resolveCharacterSpritePath(c) != null) 2 else 0
-                val hasExplicitSlot = if (c.stageSlot.lowercase() in EXPLICIT_STAGE_SLOTS) 1 else 0
-                hasSprite + hasExplicitSlot
-            }
-            for (c in prioritized) {
-                if (picked.size >= 3) break
-                picked.add(c)
-            }
-            picked
-        }
-
-        val assigned = LinkedHashMap<String, RpCharacter>()
-        val unplacedIds = LinkedHashSet<String>()
-
-        // Honor explicit stage slots first; if two characters claim the same slot, active speaker wins
-        val explicitOrdered = selected.sortedBy { if (it.id == activeSpeaker?.id) 0 else 1 }
-        for (c in explicitOrdered) {
-            val slot = c.stageSlot.trim().lowercase()
-            if (slot in EXPLICIT_STAGE_SLOTS && !assigned.containsKey(slot)) {
-                assigned[slot] = c
-            } else {
-                unplacedIds.add(c.id)
-            }
-        }
-        // Preserve cast order for unplaced characters so 2-NPC stages never swap sides when speaker alternates
-        val unplaced = selected.filterTo(ArrayList()) { it.id in unplacedIds }
-
-        if (unplaced.isNotEmpty()) {
-            if (selected.size == 2) {
-                // Keep 2-character stage balanced side-by-side (left + right) without center overlap
-                val preferredSlots = listOf("left", "right", "center")
-                for (c in unplaced) {
-                    val freeSlot = preferredSlots.firstOrNull { !assigned.containsKey(it) } ?: break
-                    assigned[freeSlot] = c
-                }
-            } else {
-                // For 1-character or 3-character stage, place active speaker prominently in center if unplaced
-                val unplacedSpeaker = unplaced.firstOrNull { it.id == activeSpeaker?.id }
-                if (unplacedSpeaker != null) {
-                    val speakerSlot = listOf("center", "left", "right").first { !assigned.containsKey(it) }
-                    assigned[speakerSlot] = unplacedSpeaker
-                    unplaced.remove(unplacedSpeaker)
-                }
-
-                // Place remaining unplaced characters cleanly
-                val preferredSlots = when (selected.size) {
-                    1 -> listOf("center", "left", "right")
-                    else -> listOf("left", "right", "center")
-                }
-                for (c in unplaced) {
-                    val freeSlot = preferredSlots.firstOrNull { !assigned.containsKey(it) } ?: break
-                    assigned[freeSlot] = c
-                }
-            }
-        }
-
-        return assigned.entries
-            .sortedBy { STAGE_SLOT_ORDER[it.key] ?: 99 }
-            .map { it.key to it.value }
-    }
-
-    fun buildPortraitImagePrompt(
-        rp: RpConfig,
-        character: RpCharacter,
-        expressionKey: String = "neutral",
-        customHint: String = "",
-    ): String {
-        val stylePrefix = inferVisualArtGenre(rp, isPortrait = true)
-        val normalizedExpr = expressionKey.trim().lowercase().ifEmpty { "neutral" }
-        val exprDesc = when (normalizedExpr) {
-            "neutral" -> "calm composed facial expression, serene poised gaze, relaxed natural posture"
-            "happy" -> "warm genuine smile, bright sparkling eyes, joyful relaxed posture"
-            "shy" -> "soft rosy blush on cheeks, shy averted gaze, slightly flustered gentle expression"
-            "angry" -> "furrowed brows, sharp intense glare, stern displeased expression"
-            "sad" -> "downcast misty eyes, sorrowful melancholy expression, gentle vulnerable posture"
-            "surprised" -> "widened eyes, startled surprised expression, slightly parted lips"
-            "smirk" -> "knowing confident half-smile smirk, playful sly gaze, subtly tilted chin"
-            "dark" -> "chilling shadowed eyes, intense ominous yandere expression, dramatic shadow across upper face"
-            else -> "$normalizedExpr facial expression, expressive eyes"
-        }
-        val genderTag = when (character.gender?.trim()?.lowercase()) {
-            "female", "f", "女" -> "female character"
-            "male", "m", "男" -> "male character"
-            else -> "character"
-        }
-        val appearance = character.appearancePrompt.trim().ifEmpty { character.appearance.trim() }
-        val parts = buildList {
-            add(stylePrefix)
-            add("1 solo $genderTag, ${character.name}")
-            if (appearance.isNotEmpty()) add(appearance)
-            add(exprDesc)
-            if (customHint.isNotBlank()) add(customHint.trim())
-            add("half-body upper portrait facing viewer, centered composition, clean simple soft gradient studio backdrop for visual novel sprite stage, masterpiece, crisp high detail, no text, no watermark, no UI")
-        }
-        return parts.joinToString(", ")
-    }
-
-    fun buildSceneImagePrompt(
-        rp: RpConfig,
-        customHint: String = "",
-    ): String {
-        val stylePrefix = inferVisualArtGenre(rp, isPortrait = false)
-        val parts = buildList {
-            add(stylePrefix)
-            if (rp.state.scene.isNotBlank()) add("location: ${rp.state.scene.trim()}")
-            if (rp.state.time.isNotBlank()) add("time of day: ${rp.state.time.trim()}")
-            if (rp.state.weather.isNotBlank()) add("weather and atmosphere: ${rp.state.weather.trim()}")
-            if (rp.state.mood.isNotBlank()) add("emotional mood: ${rp.state.mood.trim()}")
-            if (rp.worldview.isNotBlank()) add("world setting: ${rp.worldview.trim().take(160)}")
-            if (customHint.isNotBlank()) add(customHint.trim())
-            add("rich atmospheric visual novel background CG illustration, cinematic depth and dramatic lighting, environmental storytelling, no characters, no people, no text, no watermark, no UI")
-        }
-        return parts.joinToString(", ")
-    }
-
-    private fun inferVisualArtGenre(rp: RpConfig, isPortrait: Boolean): String {
-        val hay = "${rp.title} ${rp.worldview} ${rp.narratorStyle} ${rp.visualTheme.dialogStyle}".lowercase()
-        val subject = if (isPortrait) "character sprite" else "scenic background CG"
-        return when {
-            containsAny(hay, "宫", "古风", "后宫", "帝王", "武侠", "江湖", "仙侠", "大宁", "客栈", "红梅", "残锋") ->
-                "Chinese gufeng painterly visual novel $subject, exquisite traditional silk and architectural detail, ink-and-gold luminous illustration"
-            containsAny(hay, "赛博", "霓虹", "义体", "黑客", "星际", "护卫舰", "跃迁", "cyber") ->
-                "cyberpunk sci-fi anime visual novel $subject, sleek futuristic detail, dramatic neon rim lighting, crisp cel-shaded illustration"
-            containsAny(hay, "维多利亚", "克苏鲁", "蒸汽", "哥特", "泰晤士", "伦敦", "灯塔") ->
-                "Victorian gothic painterly visual novel $subject, atmospheric oil painting brushwork, moody gaslamp chiaroscuro"
-            containsAny(hay, "魔法", "剑与魔法", "迷宫", "遗迹", "冒险", "酒馆", "精灵") && rp.playStyle == RpPlayStyle.trpg ->
-                "high-fantasy RPG painterly anime $subject, rich medieval fantasy lighting, intricate craftsmanship"
-            else ->
-                "high-aesthetic modern anime visual novel $subject, Chengguang cinematic illustration quality, luminous soft atmosphere"
-        }
-    }
-
-    private fun containsAny(haystack: String, vararg needles: String): Boolean =
-        needles.any { haystack.contains(it) }
 
     fun createSaveSlot(
         conversationId: String,

@@ -6,16 +6,13 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedContent
-import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.slideInHorizontally
 import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.animation.togetherWith
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -28,15 +25,9 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.shape.CircleShape
-import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.AutoStories
-import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Favorite
@@ -44,15 +35,10 @@ import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.Security
-import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.Icon
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -60,22 +46,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
-import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import com.gugachat.app.core.i18n.AppLanguage
 import com.gugachat.app.core.i18n.LocalAppStrings
 import com.gugachat.app.core.i18n.RpStrings
-import com.gugachat.app.core.i18n.fmt
 import com.gugachat.app.core.theme.AppColors
 import com.gugachat.app.core.theme.GuBadge
 import com.gugachat.app.core.theme.GuBadgeVariant
@@ -84,8 +63,6 @@ import com.gugachat.app.core.theme.GuModalBottomSheet
 import com.gugachat.app.core.theme.GuRemovableChip
 import com.gugachat.app.core.theme.GuSegmentedControl
 import com.gugachat.app.core.theme.GuSheetHeader
-import com.gugachat.app.core.theme.GuStatusBanner
-import com.gugachat.app.core.theme.GuStatusTone
 import com.gugachat.app.core.theme.GuSubpageTopBar
 import com.gugachat.app.core.theme.LocalAppTheme
 import com.gugachat.app.data.local.CharacterCardEntity
@@ -94,7 +71,6 @@ import com.gugachat.app.data.local.PersonaEntity
 import com.gugachat.app.data.local.WorldbookEntity
 import com.gugachat.app.domain.chat.ChatParams
 import com.gugachat.app.domain.chat.NovelLoreEntry
-import com.gugachat.app.domain.chat.RpCgRecord
 import com.gugachat.app.domain.chat.RpCharacter
 import com.gugachat.app.domain.chat.RpConfig
 import com.gugachat.app.domain.chat.RpEndingRecord
@@ -129,7 +105,6 @@ internal val RP_ROLE_KEYS = listOf(
 internal val AFFINITY_BONDED_ROSE = Color(0xFFEC4899)
 
 internal fun rpPlayStyleLabel(style: RpPlayStyle, rpStrings: RpStrings): String = when (style) {
-    RpPlayStyle.chengguang -> rpStrings.styleChengguang
     RpPlayStyle.tavern -> rpStrings.styleTavern
     RpPlayStyle.trpg -> rpStrings.styleTrpg
 }
@@ -235,9 +210,6 @@ internal val RP_ACCENT_SWATCHES = listOf(
     RpAccentSwatch("#10B981", Color(0xFF10B981), "翡翠玉", "Jade"),
 )
 
-internal val RP_DIALOG_STYLE_KEYS = listOf("glass", "classic_vn", "minimal", "cyber", "parchment")
-internal val RP_STAGE_SLOT_KEYS = listOf("auto", "left", "center", "right")
-
 internal data class RpPresetCoverVisual(
     val startColor: Color,
     val endColor: Color,
@@ -298,36 +270,14 @@ internal fun resolveRpPresetCoverVisual(presetId: String): RpPresetCoverVisual =
         startColor = Color(0xFF334155),
         endColor = Color(0xFF1E293B),
         accentTint = Color(0xFFCBD5E1),
-        icon = Icons.Default.Theaters,
+        icon = Icons.Default.AutoAwesome,
     )
-}
-
-internal fun localizeStageSlot(slot: String, rpStrings: RpStrings): String = when (slot.trim().lowercase()) {
-    "left" -> rpStrings.slotLeft
-    "center" -> rpStrings.slotCenter
-    "right" -> rpStrings.slotRight
-    else -> rpStrings.slotAuto
 }
 
 internal fun localizeRegexPlacement(placement: String, rpStrings: RpStrings): String = when (placement.trim().lowercase()) {
     "user_input" -> rpStrings.regexPlacementUser
     "both" -> rpStrings.regexPlacementBoth
     else -> rpStrings.regexPlacementAi
-}
-
-@Composable
-internal fun RpArtProgressBanner(
-    statusLabel: String,
-    modifier: Modifier = Modifier,
-) {
-    val strings = LocalAppStrings.current
-    GuStatusBanner(
-        message = statusLabel.ifBlank { strings.rp.aiGeneratingArt },
-        tone = GuStatusTone.INFO,
-        icon = Icons.Default.AutoAwesome,
-        indeterminateProgress = true,
-        modifier = modifier,
-    )
 }
 
 @Composable
@@ -349,14 +299,11 @@ internal fun RpInlineDeleteConfirmStrip(
     )
 }
 
-
 internal sealed interface StudioRoute {
     data object Main : StudioRoute
     data class CharacterDetail(val seedCharacter: RpCharacter, val isNew: Boolean) : StudioRoute
     data class LoreEditor(val entry: NovelLoreEntry?) : StudioRoute
     data class RegexEditor(val script: RpRegexScript, val isNew: Boolean) : StudioRoute
-    data class CgViewer(val cgId: String) : StudioRoute
-    data class ArtModelConfig(val returnRoute: StudioRoute = Main) : StudioRoute
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -368,23 +315,11 @@ fun RpStudioSheet(
     saveSlots: List<RpSaveSlot>,
     initialTab: Int = 0,
     isStreaming: Boolean = false,
-    isGeneratingArt: Boolean = false,
-    artStatusLabel: String = "",
     onAdjustAffinity: (String, Int) -> Unit,
     onUpsertNpc: (RpCharacter) -> Unit,
     onDeleteNpc: (String) -> Unit,
     onBindNpcAvatar: (charId: String, uri: Uri) -> Unit,
-    onBindNpcSprite: (charId: String, expressionKey: String?, uri: Uri) -> Unit,
-    onClearNpcSprite: (charId: String, expressionKey: String?) -> Unit,
-    onGenerateNpcSprite: (charId: String, expressionKey: String, customHint: String) -> Unit,
     onUpdateState: ((RpGameState) -> RpGameState) -> Unit,
-    onBindSceneImage: (Uri) -> Unit,
-    onClearSceneImage: () -> Unit,
-    onGenerateSceneCg: (customHint: String, saveToGallery: Boolean) -> Unit,
-    onAddCgFromUri: (title: String, caption: String, uri: Uri) -> Unit,
-    onSaveCurrentSceneAsCg: (title: String) -> Unit,
-    onApplyCgAsScene: (RpCgRecord) -> Unit,
-    onDeleteCg: (String) -> Unit,
     onUpdateVisualTheme: ((RpVisualTheme) -> RpVisualTheme) -> Unit,
     onResetVisualTheme: () -> Unit,
     onUpsertRegexScript: (RpRegexScript) -> Unit,
@@ -417,8 +352,6 @@ fun RpStudioSheet(
     assetActions: RpStudioAssetActions? = null,
     params: ChatParams = ChatParams(),
     onUpdateMinOutput: ((minChars: Int?, autoContinue: Boolean) -> Unit)? = null,
-    studioArtModelState: StudioArtModelUiState = StudioArtModelUiState(),
-    studioArtModelActions: StudioArtModelActions? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
@@ -429,17 +362,6 @@ fun RpStudioSheet(
     var tab by remember(resolvedInitialTab) { mutableIntStateOf(resolvedInitialTab) }
     var route by remember { mutableStateOf<StudioRoute>(StudioRoute.Main) }
 
-    LaunchedEffect(studioArtModelState.showPicker) {
-        if (studioArtModelState.showPicker && route !is StudioRoute.ArtModelConfig) {
-            route = StudioRoute.ArtModelConfig(returnRoute = route)
-        } else if (!studioArtModelState.showPicker) {
-            val currentArtRoute = route as? StudioRoute.ArtModelConfig
-            if (currentArtRoute != null) {
-                route = currentArtRoute.returnRoute
-            }
-        }
-    }
-
     // Photo / file launchers (live seamlessly without opening any nested Dialog)
     var avatarTargetCharId by remember { mutableStateOf<String?>(null) }
     val npcAvatarPicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
@@ -448,20 +370,6 @@ fun RpStudioSheet(
         if (uri != null && !charId.isNullOrBlank()) {
             onBindNpcAvatar(charId, uri)
         }
-    }
-    var spritePickerTarget by remember { mutableStateOf<Pair<String, String?>?>(null) }
-    val npcSpritePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        val target = spritePickerTarget
-        spritePickerTarget = null
-        if (uri != null && target != null) {
-            onBindNpcSprite(target.first, target.second, uri)
-        }
-    }
-    val sceneImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onBindSceneImage(uri)
-    }
-    val cgImagePicker = rememberLauncherForActivityResult(ActivityResultContracts.PickVisualMedia()) { uri ->
-        if (uri != null) onAddCgFromUri("", "", uri)
     }
     val exportCardJsonLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
         if (uri != null) onExportCardJson(uri)
@@ -477,35 +385,17 @@ fun RpStudioSheet(
     }
 
     val tabTitles = remember(isZh) {
-        if (isZh) listOf("🎭 角色", "📜 状态", "🌍 设定", "🎨 舞台")
-        else listOf("🎭 Cast", "📜 State", "🌍 World", "🎨 Stage")
+        if (isZh) listOf("🎭 角色", "📜 状态", "🌍 设定", "🎨 前端")
+        else listOf("🎭 Cast", "📜 State", "🌍 World", "🎨 Frontend")
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     GuModalBottomSheet(
-        onDismissRequest = {
-            studioArtModelActions?.onDismissPicker()
-            onDismiss()
-        },
+        onDismissRequest = onDismiss,
         sheetState = sheetState,
-        scrimColor = Color(0x8C060912),
     ) {
         BackHandler(enabled = route !is StudioRoute.Main) {
-            val artRoute = route as? StudioRoute.ArtModelConfig
-            if (artRoute != null) {
-                studioArtModelActions?.onDismissPicker()
-                route = artRoute.returnRoute
-            } else {
-                route = StudioRoute.Main
-            }
-        }
-        // Ensure status bar clock/icons never turn dark-on-dark above the sheet
-        val dialogView = LocalView.current
-        SideEffect {
-            val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, dialogView)
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = !theme.isDark
+            route = StudioRoute.Main
         }
 
         Column(
@@ -533,7 +423,7 @@ fun RpStudioSheet(
                     StudioRoute.Main -> {
                         Column(modifier = Modifier.fillMaxSize()) {
                             GuSheetHeader(
-                                title = if (isZh) "剧目手账" else strings.rp.studioTitle,
+                                title = if (isZh) "文游工坊" else "RP Studio",
                                 subtitle = rp.title,
                                 onClose = onDismiss,
                                 closeContentDescription = strings.common.close,
@@ -551,15 +441,6 @@ fun RpStudioSheet(
                                     onSelect = { tab = it },
                                     compact = true,
                                     modifier = Modifier.fillMaxWidth(),
-                                )
-                            }
-
-                            AnimatedVisibility(visible = isGeneratingArt) {
-                                RpArtProgressBanner(
-                                    statusLabel = artStatusLabel,
-                                    modifier = Modifier
-                                        .padding(horizontal = 16.dp)
-                                        .padding(top = 8.dp),
                                 )
                             }
 
@@ -604,7 +485,6 @@ fun RpStudioSheet(
                                     rp = rp,
                                     saveSlots = saveSlots,
                                     isStreaming = isStreaming,
-                                    isGeneratingArt = isGeneratingArt,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f),
@@ -620,21 +500,12 @@ fun RpStudioSheet(
                                     },
                                     onOverwriteSaveSlot = onOverwriteSaveSlot,
                                     onDeleteSaveSlot = onDeleteSaveSlot,
-                                    onGenerateSceneCg = { onGenerateSceneCg("", true) },
-                                    onPickCgFromAlbum = {
-                                        cgImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    },
-                                    onSaveCurrentSceneAsCg = { onSaveCurrentSceneAsCg(rp.state.scene) },
-                                    onOpenCgDetail = { cg -> route = StudioRoute.CgViewer(cg.id) },
-                                    studioArtModelState = studioArtModelState,
-                                    onConfigureArtModel = { studioArtModelActions?.onOpenPicker() },
                                 )
 
                                 2 -> RpWorldAndLoreSection(
                                     rp = rp,
                                     lore = lore,
                                     triggeredLoreIds = triggeredLoreIds,
-                                    isGeneratingArt = isGeneratingArt,
                                     modifier = Modifier
                                         .fillMaxWidth()
                                         .weight(1f),
@@ -643,11 +514,6 @@ fun RpStudioSheet(
                                     assetActions = assetActions,
                                     onSetPlayStyle = onSetPlayStyle,
                                     onUpdateConfig = onUpdateConfig,
-                                    onPickSceneImage = {
-                                        sceneImagePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                                    },
-                                    onClearSceneImage = onClearSceneImage,
-                                    onGenerateSceneCg = { onGenerateSceneCg("", true) },
                                     onExportCardPng = {
                                         val base = sanitizeExportFileName(rp.title, "character")
                                         exportCardPngLauncher.launch("$base.png")
@@ -664,11 +530,9 @@ fun RpStudioSheet(
                                     onDeleteLore = onDeleteLore,
                                     params = params,
                                     onUpdateMinOutput = onUpdateMinOutput,
-                                    studioArtModelState = studioArtModelState,
-                                    onConfigureArtModel = { studioArtModelActions?.onOpenPicker() },
                                 )
 
-                                else -> RpStageDesignSection(
+                                else -> RpStudioFrontendTab(
                                     rp = rp,
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -707,11 +571,8 @@ fun RpStudioSheet(
                             ?: currentRoute.seedCharacter
                         val isExistingInCast = rp.cast.any { it.id == liveNpc.id }
                         RpCharacterUnifiedSubpage(
-                            rp = rp,
                             npc = liveNpc,
                             isNew = currentRoute.isNew && !isExistingInCast,
-                            isGeneratingArt = isGeneratingArt,
-                            artStatusLabel = artStatusLabel,
                             onBack = { route = StudioRoute.Main },
                             onSave = { updated ->
                                 onUpsertNpc(updated)
@@ -724,18 +585,6 @@ fun RpStudioSheet(
                                 avatarTargetCharId = charId
                                 npcAvatarPicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
                             },
-                            onPickExpressionSprite = { charId, exprKey ->
-                                spritePickerTarget = charId to exprKey
-                                npcSpritePicker.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
-                            },
-                            onClearExpressionSprite = { charId, exprKey ->
-                                onClearNpcSprite(charId, exprKey)
-                            },
-                            onGenerateExpressionSprite = { charId, exprKey ->
-                                onGenerateNpcSprite(charId, exprKey, "")
-                            },
-                            studioArtModelState = studioArtModelState,
-                            onConfigureArtModel = { studioArtModelActions?.onOpenPicker() },
                         )
                     }
 
@@ -767,39 +616,6 @@ fun RpStudioSheet(
                             },
                         )
                     }
-
-                    is StudioRoute.CgViewer -> {
-                        val liveCg = rp.state.unlockedCgs.firstOrNull { it.id == currentRoute.cgId }
-                        if (liveCg == null) {
-                            LaunchedEffect(currentRoute.cgId) { route = StudioRoute.Main }
-                        } else {
-                            RpCgViewerSubpage(
-                                cg = liveCg,
-                                isActive = liveCg.id == rp.state.activeCgId,
-                                onBack = { route = StudioRoute.Main },
-                                onApplyAsScene = { onApplyCgAsScene(liveCg) },
-                                onDelete = {
-                                    onDeleteCg(liveCg.id)
-                                    route = StudioRoute.Main
-                                },
-                            )
-                        }
-                    }
-
-                    is StudioRoute.ArtModelConfig -> {
-                        if (studioArtModelActions != null) {
-                            StudioArtModelConfigPage(
-                                state = studioArtModelState,
-                                actions = studioArtModelActions,
-                                onBack = {
-                                    studioArtModelActions.onDismissPicker()
-                                    route = currentRoute.returnRoute
-                                },
-                            )
-                        } else {
-                            LaunchedEffect(Unit) { route = currentRoute.returnRoute }
-                        }
-                    }
                 }
             }
         }
@@ -820,9 +636,6 @@ internal fun StudioSubpageTopBar(
         trailing = trailing,
     )
 }
-
-// ==================== Tab 0: 角色 (Cast + Collapsible Protagonist Card) ====================
-
 
 @Composable
 internal fun RpRemovableChip(
@@ -866,111 +679,6 @@ internal fun RpEndingTrophyRow(ending: RpEndingRecord) {
                 color = c.muted,
                 fontSize = 12.sp,
                 lineHeight = 17.5.sp,
-            )
-        }
-    }
-}
-
-@Composable
-internal fun RpMiniDialogStyleCard(
-    styleKey: String,
-    label: String,
-    selected: Boolean,
-    onClick: () -> Unit,
-) {
-    val theme = LocalAppTheme.current
-    val c = theme.colors
-    val (bg, boxBg, accent, lineColor) = when (styleKey.lowercase()) {
-        "classic_vn" -> listOf(Color(0xFF281426), Color(0xFF1A101D), Color(0xFFE0B954), Color(0xFFEADBC0))
-        "minimal" -> listOf(Color(0xFF101624), Color(0xFF0A0E18), Color(0xFFCBD5E1), Color(0xFFDDE5F5))
-        "cyber" -> listOf(Color(0xFF0A1D2E), Color(0xFF07101B), Color(0xFF22D3EE), Color(0xFFBAE6FD))
-        "parchment" -> listOf(Color(0xFFEAD9B4), Color(0xFFF7F0E2), Color(0xFF9C723C), Color(0xFF5A3F26))
-        else -> listOf(Color(0xFF172038), Color(0xFF0E1320), Color(0xFF819BFF), Color(0xFFE2E8F0))
-    }
-    Surface(
-        onClick = onClick,
-        shape = RoundedCornerShape(12.dp),
-        color = c.surface,
-        border = if (selected) BorderStroke(1.5.dp, c.primary) else null,
-        modifier = Modifier.width(102.dp),
-    ) {
-        Column(modifier = Modifier.fillMaxWidth()) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(52.dp)
-                    .background(bg)
-                    .padding(7.dp),
-            ) {
-                Column(
-                    modifier = Modifier
-                        .align(Alignment.BottomCenter)
-                        .fillMaxWidth(),
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .width(26.dp)
-                            .height(5.dp)
-                            .clip(RoundedCornerShape(topStart = 3.dp, topEnd = 3.dp))
-                            .background(accent),
-                    )
-                    Box(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .height(21.dp)
-                            .clip(RoundedCornerShape(topEnd = 5.dp, bottomStart = 5.dp, bottomEnd = 5.dp))
-                            .background(boxBg)
-                            .border(
-                                width = if (styleKey == "minimal") 0.dp else 0.7.dp,
-                                color = if (styleKey == "minimal") Color.Transparent else accent.copy(alpha = 0.72f),
-                                shape = RoundedCornerShape(topEnd = 5.dp, bottomStart = 5.dp, bottomEnd = 5.dp),
-                            )
-                            .padding(horizontal = 5.dp, vertical = 4.dp),
-                    ) {
-                        Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.85f)
-                                    .height(2.5.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(lineColor.copy(alpha = 0.75f)),
-                            )
-                            Box(
-                                modifier = Modifier
-                                    .fillMaxWidth(0.55f)
-                                    .height(2.5.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(lineColor.copy(alpha = 0.45f)),
-                            )
-                        }
-                    }
-                }
-                if (selected) {
-                    Box(
-                        modifier = Modifier
-                            .align(Alignment.TopEnd)
-                            .size(16.dp)
-                            .clip(CircleShape)
-                            .background(c.primary),
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        Icon(
-                            imageVector = Icons.Default.Check,
-                            contentDescription = null,
-                            tint = Color.White,
-                            modifier = Modifier.size(10.dp),
-                        )
-                    }
-                }
-            }
-            Text(
-                text = label,
-                color = if (selected) c.primarySoftInk else c.ink,
-                fontSize = 11.sp,
-                fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                modifier = Modifier.padding(horizontal = 8.dp, vertical = 6.dp),
             )
         }
     }

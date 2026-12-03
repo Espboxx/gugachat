@@ -391,7 +391,7 @@ private val NOVEL_PAPER_NIGHT = NovelPaperTheme(
 )
 
 private val HEX_COLOR_REGEX = Regex("^#?([0-9A-Fa-f]{6}|[0-9A-Fa-f]{8})$")
-private val DEFAULT_RP_STAGE_ACCENT = Color(0xFFF5C563)
+private val DEFAULT_RP_ACCENT = Color(0xFFD9A441)
 
 fun resolveNovelPaperTheme(
     paper: String,
@@ -408,14 +408,14 @@ fun resolveNovelPaperTheme(
     }
 }
 
-fun resolveRpStageAccent(accentHex: String?): Color {
-    val clean = accentHex?.trim().orEmpty()
-    val match = HEX_COLOR_REGEX.matchEntire(clean) ?: return DEFAULT_RP_STAGE_ACCENT
+fun resolveRpAccent(hex: String?, fallback: Color = DEFAULT_RP_ACCENT): Color {
+    val clean = hex?.trim().orEmpty()
+    val match = HEX_COLOR_REGEX.matchEntire(clean) ?: return fallback
     val digits = match.groupValues[1]
     val argb = when (digits.length) {
         6 -> 0xFF000000L or digits.toLong(16)
         8 -> digits.toLong(16)
-        else -> return DEFAULT_RP_STAGE_ACCENT
+        else -> return fallback
     }
     return Color(argb)
 }
@@ -480,31 +480,6 @@ fun deriveNovelPaperAppTheme(base: AppThemeSpec, paper: NovelPaperTheme): AppThe
             muted = paper.muted,
             border = paper.border,
             outline = paper.border,
-        ),
-    )
-}
-
-fun deriveRpStageAppTheme(base: AppThemeSpec, stageAccent: Color): AppThemeSpec {
-    val darkBase = resolveAppTheme(base.style, isDark = true).colors
-    return base.copy(
-        isDark = true,
-        colors = darkBase.copy(
-            page = Color.Transparent,
-            surface = Color(0xCC111624),
-            surfaceElevated = Color(0xDE161D2F),
-            surfaceSoft = Color(0xB8192136),
-            awning = Color(0x78090D18),
-            plankGrain = stageAccent.copy(alpha = 0.12f),
-            ink = Color(0xFFF3F6FC),
-            muted = Color(0xFFA7B3CB),
-            border = stageAccent.copy(alpha = 0.34f),
-            outline = Color(0x5594A3B8),
-            accent = stageAccent,
-            accentSoft = stageAccent.copy(alpha = 0.18f),
-            tag = Color(0xCC2C2014),
-            tagInk = Color(0xFFFDE68A),
-            primarySoft = Color(0xCC1A274A),
-            primarySoftInk = Color(0xFFBED2FF),
         ),
     )
 }

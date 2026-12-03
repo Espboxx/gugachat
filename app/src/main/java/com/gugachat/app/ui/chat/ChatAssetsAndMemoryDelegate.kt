@@ -18,7 +18,6 @@ import com.gugachat.app.data.local.WorldbookEntity
 import com.gugachat.app.data.local.WorldbookEntryEntity
 import com.gugachat.app.data.local.decodedAltGreetings
 import com.gugachat.app.data.local.decodedCast
-import com.gugachat.app.data.local.decodedExpressionSprites
 import com.gugachat.app.data.local.decodedRegexScripts
 import com.gugachat.app.data.local.toDomain
 import com.gugachat.app.data.local.toEntity
@@ -34,7 +33,6 @@ import com.gugachat.app.domain.chat.PromptPresetBlock
 import com.gugachat.app.domain.chat.PromptPresetBlockOps
 import com.gugachat.app.domain.chat.RetrievalMode
 import com.gugachat.app.domain.chat.RpCardCodec
-import com.gugachat.app.domain.chat.RpCgRecord
 import com.gugachat.app.domain.chat.RpCharacter
 import com.gugachat.app.domain.chat.RpEngine
 import com.gugachat.app.domain.chat.RpRegexScript
@@ -892,7 +890,6 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
             val rp = fresh.rp ?: return@launch
             val card = fresh.characterCardId?.let { assetDao.getCharacterCardById(it) } ?: return@launch
             val cardCast = card.decodedCast()
-            val cardExpr = card.decodedExpressionSprites()
             val cardRegex = card.decodedRegexScripts()
             val altGreetings = card.decodedAltGreetings()
 
@@ -907,10 +904,6 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
                         personality = src.personality.ifBlank { ch.personality },
                         background = src.background.ifBlank { ch.background },
                         avatarPath = ch.avatarPath?.takeIf { it.isNotBlank() } ?: src.avatarPath ?: card.avatarPath,
-                        spritePath = ch.spritePath?.takeIf { it.isNotBlank() } ?: src.spritePath ?: card.spritePath,
-                        expressionSprites = ch.expressionSprites.ifEmpty {
-                            src.expressionSprites.ifEmpty { cardExpr }
-                        },
                     )
                 } else {
                     ch
@@ -1066,162 +1059,6 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
         }
     }
 
-    fun bindRpCharacterSprite(
-        charId: String,
-        expressionKey: String?,
-        uri: Uri,
-        contentResolver: ContentResolver,
-    ) {
-        host.scope.launch {
-            try {
-                val savedPath = saveImageUriToRelative(uri, contentResolver, prefix = "sprite")
-                val exprKey = expressionKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-                host.updateRpConfig { cfg ->
-                    cfg.copy(
-                        cast = cfg.cast.map { c ->
-                            if (c.id != charId) {
-                                c
-                            } else if (exprKey == null) {
-                                c.copy(
-                                    spritePath = savedPath,
-                                    avatarPath = c.avatarPath?.takeIf { it.isNotBlank() } ?: savedPath,
-                                )
-                            } else {
-                                c.copy(
-                                    expressionSprites = c.expressionSprites + (exprKey to savedPath),
-                                    spritePath = if (exprKey == "neutral" && c.spritePath.isNullOrBlank()) savedPath else c.spritePath,
-                                    avatarPath = if (exprKey == "neutral" && c.avatarPath.isNullOrBlank()) savedPath else c.avatarPath,
-                                )
-                            }
-                        },
-                    )
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                host.container.toastController.show(e.message ?: host.strings().chat.invalidImage, isError = true)
-            }
-        }
-    }
-
-    fun clearRpCharacterSprite(charId: String, expressionKey: String?) {
-        val exprKey = expressionKey?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
-        host.updateRpConfig { cfg ->
-            cfg.copy(
-                cast = cfg.cast.map { c ->
-                    if (c.id != charId) {
-                        c
-                    } else if (exprKey == null) {
-                        c.copy(spritePath = null)
-                    } else {
-                        c.copy(
-                            expressionSprites = c.expressionSprites.filterKeys { !it.equals(exprKey, ignoreCase = true) },
-                        )
-                    }
-                },
-            )
-        }
-    }
-
-    fun bindRpSceneImage(uri: Uri, contentResolver: ContentResolver) {
-        host.scope.launch {
-            try {
-                val savedPath = saveImageUriToRelative(uri, contentResolver, prefix = "scene")
-                host.updateRpConfig { cfg ->
-                    cfg.copy(state = cfg.state.copy(sceneImagePath = savedPath, activeCgId = null))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                host.container.toastController.show(e.message ?: host.strings().chat.invalidImage, isError = true)
-            }
-        }
-    }
-
-    fun clearRpSceneImage() {
-        host.updateRpConfig { cfg ->
-            cfg.copy(state = cfg.state.copy(sceneImagePath = null, activeCgId = null))
-        }
-    }
-
-    fun addRpCgFromUri(title: String, caption: String, uri: Uri, contentResolver: ContentResolver) {
-        host.scope.launch {
-            try {
-                val savedPath = saveImageUriToRelative(uri, contentResolver, prefix = "cg")
-                val tipSeq = TimelineReconciler.findActiveTipSeq(host.uiFlow.value.messages)
-                host.updateRpConfig { cfg ->
-                    val resolvedTitle = title.trim().ifBlank {
-                        cfg.state.scene.ifBlank { "CG #${cfg.state.unlockedCgs.size + 1}" }
-                    }
-                    val record = RpCgRecord(
-                        id = UUID.randomUUID().toString(),
-                        title = resolvedTitle,
-                        caption = caption.trim(),
-                        imagePath = savedPath,
-                        scene = cfg.state.scene,
-                        characterNames = cfg.cast.filter { !it.isPlayer && it.inScene }.map { it.name },
-                        unlockedAt = System.currentTimeMillis(),
-                        turnSeq = tipSeq,
-                    )
-                    cfg.copy(state = cfg.state.copy(unlockedCgs = cfg.state.unlockedCgs + record))
-                }
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                host.container.toastController.show(e.message ?: host.strings().chat.invalidImage, isError = true)
-            }
-        }
-    }
-
-    fun saveCurrentSceneAsCg(title: String) {
-        val tipSeq = TimelineReconciler.findActiveTipSeq(host.uiFlow.value.messages)
-        host.updateRpConfig { cfg ->
-            val scenePath = cfg.state.sceneImagePath?.trim()?.takeIf { it.isNotEmpty() } ?: return@updateRpConfig cfg
-            if (cfg.state.unlockedCgs.any { it.imagePath == scenePath }) {
-                return@updateRpConfig cfg
-            }
-            val resolvedTitle = title.trim().ifBlank {
-                cfg.state.scene.ifBlank { "CG #${cfg.state.unlockedCgs.size + 1}" }
-            }
-            val caption = listOf(cfg.state.time, cfg.state.weather, cfg.state.mood)
-                .filter { it.isNotBlank() }
-                .joinToString(" · ")
-            val record = RpCgRecord(
-                id = UUID.randomUUID().toString(),
-                title = resolvedTitle,
-                caption = caption,
-                imagePath = scenePath,
-                scene = cfg.state.scene,
-                characterNames = cfg.cast.filter { !it.isPlayer && it.inScene }.map { it.name },
-                unlockedAt = System.currentTimeMillis(),
-                turnSeq = tipSeq,
-            )
-            cfg.copy(
-                state = cfg.state.copy(
-                    unlockedCgs = cfg.state.unlockedCgs + record,
-                    activeCgId = record.id,
-                ),
-            )
-        }
-    }
-
-    fun applyCgAsScene(cg: RpCgRecord) {
-        host.updateRpConfig { cfg ->
-            cfg.copy(state = cfg.state.copy(sceneImagePath = cg.imagePath, activeCgId = cg.id))
-        }
-    }
-
-    fun deleteRpCg(cgId: String) {
-        host.updateRpConfig { cfg ->
-            cfg.copy(
-                state = cfg.state.copy(
-                    unlockedCgs = cfg.state.unlockedCgs.filterNot { it.id == cgId },
-                    activeCgId = if (cfg.state.activeCgId == cgId) null else cfg.state.activeCgId,
-                ),
-            )
-        }
-    }
-
     // ==================== Studio Art Model Selection ====================
 
     fun openStudioArtModelPicker(pending: PendingStudioArtRequest? = null) {
@@ -1354,19 +1191,6 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
                 )
             } else {
                 when (pending) {
-                    is PendingStudioArtRequest.RpSceneCg -> generateRpSceneCg(
-                        customHint = pending.customHint,
-                        saveToGallery = pending.saveToGallery,
-                        explicitKeyId = keyId,
-                        explicitModelId = cleanModel,
-                    )
-                    is PendingStudioArtRequest.RpCharacterSprite -> generateRpCharacterSprite(
-                        charId = pending.charId,
-                        expressionKey = pending.expressionKey,
-                        customHint = pending.customHint,
-                        explicitKeyId = keyId,
-                        explicitModelId = cleanModel,
-                    )
                     PendingStudioArtRequest.NovelCover -> generateNovelCoverArt(
                         explicitKeyId = keyId,
                         explicitModelId = cleanModel,
@@ -1388,150 +1212,6 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
         }
         host.scope.launch {
             host.container.settingsStore.clearStudioArtModelSelection()
-        }
-    }
-
-    fun generateRpCharacterSprite(
-        charId: String,
-        expressionKey: String = "neutral",
-        customHint: String = "",
-        explicitKeyId: Long? = null,
-        explicitModelId: String? = null,
-    ) {
-        val st = host.uiFlow.value
-        if (st.isGeneratingRpArt) return
-        val conv = st.activeConversation ?: return
-        val rp = conv.rp ?: return
-        val character = rp.cast.firstOrNull { it.id == charId } ?: return
-        val exprKey = expressionKey.trim().lowercase().ifEmpty { "neutral" }
-        val keyId = explicitKeyId ?: st.studioArtModel.selectedKeyId
-        val modelId = (explicitModelId ?: st.studioArtModel.selectedModelId).trim()
-        val pending = PendingStudioArtRequest.RpCharacterSprite(charId, exprKey, customHint)
-        if (keyId == 0L || modelId.isEmpty()) {
-            host.container.toastController.show(host.strings().rp.aiArtModelRequiredToast)
-            openStudioArtModelPicker(pending = pending)
-            return
-        }
-        val exprLabel = host.strings().rp.expressionLabels[exprKey] ?: exprKey
-        val statusLabel = "${host.strings().rp.aiGeneratingArt} (${character.name} · $exprLabel · $modelId)"
-
-        launchRpArtGeneration(statusLabel, pendingOnUnconfigured = pending) {
-            val prompt = RpEngine.buildPortraitImagePrompt(
-                rp = rp,
-                character = character,
-                expressionKey = exprKey,
-                customHint = customHint,
-            )
-            val refPath = if (exprKey != "neutral") {
-                character.expressionSprites["neutral"]?.takeIf { it.isNotBlank() }
-                    ?: character.spritePath?.takeIf { it.isNotBlank() }
-                    ?: character.avatarPath?.takeIf { it.isNotBlank() }
-            } else {
-                null
-            }
-            val generated = host.container.studioImageGenerationUseCase.generateAndSaveRpMedia(
-                prompt = prompt,
-                aspectRatio = "3:4",
-                referenceFilePath = refPath,
-                noChannelMessage = host.strings().rp.aiGenArtNoChannel,
-                modelUnconfiguredMessage = host.strings().rp.aiArtModelRequiredToast,
-                overrideKeyId = keyId,
-                overrideModelId = modelId,
-            )
-
-            val freshConv = chatDao.getConversationById(conv.id)?.toDomain() ?: conv
-            val freshRp = freshConv.rp ?: return@launchRpArtGeneration
-            val updatedCast = freshRp.cast.map { c ->
-                if (c.id != charId) {
-                    c
-                } else {
-                    c.copy(
-                        expressionSprites = c.expressionSprites + (exprKey to generated.relativePath),
-                        spritePath = c.spritePath?.takeIf { it.isNotBlank() } ?: generated.relativePath,
-                        avatarPath = c.avatarPath?.takeIf { it.isNotBlank() } ?: generated.relativePath,
-                    )
-                }
-            }
-            chatDao.upsertConversation(
-                freshConv.copy(
-                    rp = freshRp.copy(cast = updatedCast),
-                    updatedAt = System.currentTimeMillis(),
-                ).toEntity(),
-            )
-            host.container.toastController.show(host.strings().rp.aiGenArtDone)
-        }
-    }
-
-    fun generateRpSceneCg(
-        customHint: String = "",
-        saveToGallery: Boolean = true,
-        explicitKeyId: Long? = null,
-        explicitModelId: String? = null,
-    ) {
-        val st = host.uiFlow.value
-        if (st.isGeneratingRpArt) return
-        val conv = st.activeConversation ?: return
-        val rp = conv.rp ?: return
-        val keyId = explicitKeyId ?: st.studioArtModel.selectedKeyId
-        val modelId = (explicitModelId ?: st.studioArtModel.selectedModelId).trim()
-        val pending = PendingStudioArtRequest.RpSceneCg(customHint, saveToGallery)
-        if (keyId == 0L || modelId.isEmpty()) {
-            host.container.toastController.show(host.strings().rp.aiArtModelRequiredToast)
-            openStudioArtModelPicker(pending = pending)
-            return
-        }
-        val sceneName = rp.state.scene.ifBlank { rp.title }
-        val statusLabel = "${host.strings().rp.aiGeneratingArt} ($sceneName · $modelId)"
-
-        launchRpArtGeneration(statusLabel, pendingOnUnconfigured = pending) {
-            val prompt = RpEngine.buildSceneImagePrompt(rp = rp, customHint = customHint)
-            val generated = host.container.studioImageGenerationUseCase.generateAndSaveRpMedia(
-                prompt = prompt,
-                aspectRatio = "9:16",
-                referenceFilePath = null,
-                noChannelMessage = host.strings().rp.aiGenArtNoChannel,
-                modelUnconfiguredMessage = host.strings().rp.aiArtModelRequiredToast,
-                overrideKeyId = keyId,
-                overrideModelId = modelId,
-            )
-
-            val freshConv = chatDao.getConversationById(conv.id)?.toDomain() ?: conv
-            val freshRp = freshConv.rp ?: return@launchRpArtGeneration
-            val tipSeq = TimelineReconciler.findActiveTipSeq(host.uiFlow.value.messages)
-            val cgRecord = if (saveToGallery) {
-                val cgTitle = customHint.trim().take(24).ifBlank {
-                    freshRp.state.scene.ifBlank { "${freshRp.title} CG #${freshRp.state.unlockedCgs.size + 1}" }
-                }
-                val caption = customHint.trim().ifBlank {
-                    listOf(freshRp.state.time, freshRp.state.weather, freshRp.state.mood)
-                        .filter { it.isNotBlank() }
-                        .joinToString(" · ")
-                }
-                RpCgRecord(
-                    id = UUID.randomUUID().toString(),
-                    title = cgTitle,
-                    caption = caption,
-                    imagePath = generated.relativePath,
-                    scene = freshRp.state.scene,
-                    characterNames = freshRp.cast.filter { !it.isPlayer && it.inScene }.map { it.name },
-                    unlockedAt = System.currentTimeMillis(),
-                    turnSeq = tipSeq,
-                )
-            } else {
-                null
-            }
-            val nextState = freshRp.state.copy(
-                sceneImagePath = generated.relativePath,
-                unlockedCgs = if (cgRecord != null) freshRp.state.unlockedCgs + cgRecord else freshRp.state.unlockedCgs,
-                activeCgId = cgRecord?.id ?: freshRp.state.activeCgId,
-            )
-            chatDao.upsertConversation(
-                freshConv.copy(
-                    rp = freshRp.copy(state = nextState),
-                    updatedAt = System.currentTimeMillis(),
-                ).toEntity(),
-            )
-            host.container.toastController.show(host.strings().rp.aiGenArtDone)
         }
     }
 

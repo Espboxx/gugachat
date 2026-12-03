@@ -367,7 +367,7 @@ class WorldbookEngineAndCacheSafetyTest {
     fun contextBuilderPreservesLegacyByteIdenticalPrefixAndV4FourZoneCacheSafety() = runBlocking {
         // 1) Legacy mode: no v4 entities passed -> byte-identical System Prefix across volatile turn state mutations
         val rpBase = RpConfig(
-            title = "雾夜剧场",
+            title = "雾夜钟楼",
             worldview = "雾都伦敦 {{time}} {{weather}}",
             playerName = "旅人",
             cast = listOf(RpCharacter(id = "c1", name = "爱丽丝", affinity = 10, mood = "平静", status = "观察")),

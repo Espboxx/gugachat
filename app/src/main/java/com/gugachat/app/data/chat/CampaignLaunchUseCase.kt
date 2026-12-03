@@ -11,7 +11,6 @@ import com.gugachat.app.data.local.ConversationWorldbookCrossRef
 import com.gugachat.app.data.local.PersonaEntity
 import com.gugachat.app.data.local.decodedAltGreetings
 import com.gugachat.app.data.local.decodedCast
-import com.gugachat.app.data.local.decodedExpressionSprites
 import com.gugachat.app.data.local.decodedRegexScripts
 import com.gugachat.app.data.local.decodedVisualTheme
 import com.gugachat.app.data.local.toEntity
@@ -68,35 +67,21 @@ class CampaignLaunchUseCase(
 
         val rawCast = card.decodedCast()
         val cardAvatarRel = LocalMediaPathResolver.toRelativePath(filesDirPath, card.avatarPath)
-        val cardSpriteRel = LocalMediaPathResolver.toRelativePath(filesDirPath, card.spritePath) ?: cardAvatarRel
-        val cardExprRels = card.decodedExpressionSprites()
-            .mapNotNull { (k, v) -> LocalMediaPathResolver.toRelativePath(filesDirPath, v)?.let { k to it } }
-            .toMap()
 
         val normalizedCast = if (rawCast.isNotEmpty()) {
             val leadIdx = rawCast.indexOfFirst { !it.isPlayer }.takeIf { it >= 0 } ?: 0
             rawCast.mapIndexed { idx, ch ->
                 val relAvatar = LocalMediaPathResolver.toRelativePath(filesDirPath, ch.avatarPath)
                     ?: if (idx == leadIdx) cardAvatarRel else null
-                val relSprite = LocalMediaPathResolver.toRelativePath(filesDirPath, ch.spritePath)
-                    ?: if (idx == leadIdx) cardSpriteRel else null
-                val relExpr = ch.expressionSprites
-                    .mapNotNull { (k, p) -> LocalMediaPathResolver.toRelativePath(filesDirPath, p)?.let { k to it } }
-                    .toMap()
-                    .ifEmpty { if (idx == leadIdx) cardExprRels else emptyMap() }
                 if (ch.isPlayer && persona != null) {
                     ch.copy(
                         name = persona.name.ifBlank { ch.name },
                         background = persona.description.ifBlank { ch.background },
                         avatarPath = LocalMediaPathResolver.toRelativePath(filesDirPath, persona.avatarPath) ?: relAvatar,
-                        spritePath = relSprite,
-                        expressionSprites = relExpr,
                     )
                 } else {
                     ch.copy(
                         avatarPath = relAvatar,
-                        spritePath = relSprite,
-                        expressionSprites = relExpr,
                     )
                 }
             }
@@ -109,15 +94,12 @@ class CampaignLaunchUseCase(
                     background = card.description,
                     personality = card.personality,
                     avatarPath = cardAvatarRel,
-                    spritePath = cardSpriteRel,
-                    expressionSprites = cardExprRels,
                     inScene = true,
-                    stageSlot = "center",
                 ),
             )
         }
 
-        val style = RpPlayStyle.entries.firstOrNull { it.name == card.playStyle } ?: RpPlayStyle.chengguang
+        val style = RpPlayStyle.entries.firstOrNull { it.name == card.playStyle } ?: RpPlayStyle.tavern
         val altGreetings = card.decodedAltGreetings()
         val regexScripts = card.decodedRegexScripts()
         val visualTheme = card.decodedVisualTheme()
@@ -141,7 +123,6 @@ class CampaignLaunchUseCase(
             postHistoryInstructions = card.postHistoryInstructions,
             cardSource = card.sourceSpec,
             playStyle = style,
-            theaterMode = style == RpPlayStyle.chengguang,
             visualTheme = visualTheme,
             regexScripts = regexScripts,
         )
@@ -206,13 +187,11 @@ class CampaignLaunchUseCase(
         val normalizedCast = baseCfg.cast.map { ch ->
             ch.copy(
                 avatarPath = LocalMediaPathResolver.toRelativePath(filesDirPath, ch.avatarPath),
-                spritePath = LocalMediaPathResolver.toRelativePath(filesDirPath, ch.spritePath),
             )
         }
         val baseRp = baseCfg.copy(
             title = customTitle?.trim()?.ifBlank { null } ?: baseCfg.title,
             playStyle = resolvedStyle,
-            theaterMode = resolvedStyle == RpPlayStyle.chengguang,
             playerName = playerNameOverride?.trim()?.ifBlank { null }
                 ?: persona?.name?.trim()?.takeIf { it.isNotEmpty() }
                 ?: baseCfg.playerName,

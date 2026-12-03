@@ -621,8 +621,8 @@ internal fun AssistantMessageBlock(
             val (speakerName, speakerNpc) = remember(msg.id, msg.activeVariantIndex, rpConfig?.cast, rpConfig?.title) {
                 resolveRpSpeaker(msg, rpConfig, strings.rp.badge)
             }
-            val stageAccent = remember(rpConfig?.visualTheme?.accentHex) {
-                resolveRpStageAccent(rpConfig?.visualTheme?.accentHex)
+            val rpAccent = remember(rpConfig?.visualTheme?.accentHex, c.accent) {
+                resolveRpAccent(rpConfig?.visualTheme?.accentHex, c.accent)
             }
             val activeVar = msg.activeVariant()
             val deltas = activeVar?.rpDeltas.orEmpty()
@@ -725,7 +725,7 @@ internal fun AssistantMessageBlock(
                     )
 
                     if (deltas.isNotEmpty() && !isStreaming && rpTheme?.showTurnDeltas != false) {
-                        RpTurnDeltaStrip(deltas = deltas, onDarkStage = true)
+                        RpTurnDeltaStrip(deltas = deltas, onDarkStage = theme.isDark)
                     }
 
                     if (unlockedEnding != null) {
@@ -740,7 +740,7 @@ internal fun AssistantMessageBlock(
                             onSelectChoice = onSelectRpChoice,
                             onRefreshChoices = onRefreshRpChoices,
                             enabled = !isStreaming,
-                            accentColor = stageAccent,
+                            accentColor = rpAccent,
                         )
                     }
 

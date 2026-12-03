@@ -87,8 +87,6 @@ object LegacyAssetHarvester {
                     creator = "",
                     characterVersion = "legacy",
                     avatarPath = leadChar?.avatarPath?.takeIf { it.isNotBlank() },
-                    spritePath = leadChar?.spritePath?.takeIf { it.isNotBlank() },
-                    expressionSpritesJson = CoreAppJson.encodeToString(leadChar?.expressionSprites.orEmpty()),
                     tagsJson = "[]",
                     playStyle = rp.playStyle.name,
                     description = leadDesc,

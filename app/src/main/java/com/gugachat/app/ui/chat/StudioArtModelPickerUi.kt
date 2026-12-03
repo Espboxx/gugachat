@@ -60,7 +60,7 @@ import com.gugachat.app.core.theme.LocalAppTheme
 import com.gugachat.app.domain.chat.FreeQuotaUtils
 
 /**
- * Compact inline status row placed above AI portrait / scene CG / book-cover buttons
+ * Compact inline status row placed above AI cover-art generation buttons
  * so users always see which image channel & model will be invoked and can reconfigure it anytime.
  */
 @Composable
@@ -129,7 +129,7 @@ internal fun StudioArtModelStatusRow(
 
 /**
  * Reusable push-pop subpage for configuring the channel and image model used by
- * RP character sprites, RP scene CGs, and Novel book covers.
+ * character card covers and Novel book covers.
  */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -469,9 +469,9 @@ internal fun StudioArtModelConfigPage(
                                 )
                                 Text(
                                     text = if (isZh) {
-                                        "支持直接填写当前直连渠道可用的任意生图模型 ID，生成立绘、表情差分、场景 CG 与书封时将严格使用该模型。"
+                                        "支持直接填写当前直连渠道可用的任意生图模型 ID，生成角色卡封面与小说书封时将严格使用该模型。"
                                     } else {
-                                        "Enter any image model ID supported by this direct provider. Portraits, sprites, scene CGs, and book covers will strictly use it."
+                                        "Enter any image model ID supported by this direct provider. Character card covers and novel book covers will strictly use it."
                                     },
                                     color = c.muted,
                                     fontSize = 11.5.sp,

@@ -26,11 +26,9 @@ import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Bookmarks
 import androidx.compose.material.icons.filled.Casino
-import androidx.compose.material.icons.filled.Forum
 import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Psychology
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Theaters
 import androidx.compose.material.icons.filled.Tune
 import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.DropdownMenuItem
@@ -394,31 +392,11 @@ fun ChatWorkspaceScreen(
             saveSlots = state.rpSaveSlots,
             initialTab = rpStudioInitialTab,
             isStreaming = state.isStreaming,
-            isGeneratingArt = state.isGeneratingRpArt,
-            artStatusLabel = state.rpArtStatusLabel,
             onAdjustAffinity = viewModel::updateRpCharacterAffinity,
             onUpsertNpc = viewModel::upsertRpNpc,
             onDeleteNpc = viewModel::deleteRpNpc,
             onBindNpcAvatar = { charId, uri -> viewModel.bindRpCharacterAvatar(charId, uri, ctx.contentResolver) },
-            onBindNpcSprite = { charId, exprKey, uri ->
-                viewModel.bindRpCharacterSprite(charId, exprKey, uri, ctx.contentResolver)
-            },
-            onClearNpcSprite = viewModel::clearRpCharacterSprite,
-            onGenerateNpcSprite = { charId, exprKey, hint ->
-                viewModel.generateRpCharacterSprite(charId, exprKey, hint)
-            },
             onUpdateState = viewModel::updateRpState,
-            onBindSceneImage = { uri -> viewModel.bindRpSceneImage(uri, ctx.contentResolver) },
-            onClearSceneImage = viewModel::clearRpSceneImage,
-            onGenerateSceneCg = { hint, saveToGallery ->
-                viewModel.generateRpSceneCg(hint, saveToGallery)
-            },
-            onAddCgFromUri = { title, caption, uri ->
-                viewModel.addRpCgFromUri(title, caption, uri, ctx.contentResolver)
-            },
-            onSaveCurrentSceneAsCg = viewModel::saveCurrentSceneAsCg,
-            onApplyCgAsScene = viewModel::applyCgAsScene,
-            onDeleteCg = viewModel::deleteRpCg,
             onUpdateVisualTheme = viewModel::updateRpVisualTheme,
             onResetVisualTheme = viewModel::resetRpVisualTheme,
             onUpsertRegexScript = viewModel::upsertRpRegexScript,
@@ -451,8 +429,6 @@ fun ChatWorkspaceScreen(
             assetActions = actions.rpStudioAssets,
             params = state.effectiveChatParams,
             onUpdateMinOutput = viewModel::updateMinOutputSettings,
-            studioArtModelState = state.studioArtModel,
-            studioArtModelActions = actions.studioArtModel,
         )
     }
 
@@ -655,28 +631,6 @@ fun ChatWorkspaceScreen(
                     HorizontalDivider(
                         thickness = outerTheme.borderWidth,
                         color = mc.border.copy(alpha = 0.75f),
-                    )
-                    DropdownMenuItem(
-                        leadingIcon = {
-                            Icon(
-                                imageVector = if (rpConfig.theaterMode) Icons.Default.Forum else Icons.Default.Theaters,
-                                contentDescription = null,
-                                tint = mc.primary,
-                                modifier = Modifier.size(18.dp),
-                            )
-                        },
-                        text = {
-                            Text(
-                                text = if (rpConfig.theaterMode) strings.rp.chatModeBtn else strings.rp.theaterModeBtn,
-                                color = mc.ink,
-                                fontSize = 13.5.sp,
-                                fontWeight = FontWeight.Medium,
-                            )
-                        },
-                        onClick = {
-                            showMoreMenu = false
-                            viewModel.toggleRpTheaterMode()
-                        },
                     )
                     DropdownMenuItem(
                         leadingIcon = {
@@ -896,14 +850,11 @@ fun ChatWorkspaceScreen(
                         streamingStatusHint = state.streamingStatusHint,
                         isRefreshingChoices = state.isRefreshingChoices,
                         isImpersonating = state.isImpersonating,
-                        isGeneratingArt = state.isGeneratingRpArt,
-                        artStatusLabel = state.rpArtStatusLabel,
                         attachmentPathResolver = attachmentPathResolver,
                         onOpenDrawer = { scope.launch { drawerState.open() } },
                         onOpenModelSheet = { activeFullscreenRoute = ChatFullscreenRoute.ModelPicker },
                         onOpenMoreMenu = { showMoreMenu = true },
                         moreMenuContent = moreMenu,
-                        onToggleTheaterMode = viewModel::toggleRpTheaterMode,
                         activeGreetingVariants = state.activeGreetingVariants,
                         greetingActions = actions.rpGreeting,
                         onOpenStudio = { tabIdx ->

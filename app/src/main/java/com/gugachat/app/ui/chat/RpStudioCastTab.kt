@@ -3,8 +3,6 @@ package com.gugachat.app.ui.chat
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
-import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -13,7 +11,6 @@ import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -29,10 +26,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Delete
-import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Face
@@ -41,27 +35,20 @@ import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Person
 import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.Refresh
-import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.TransformOrigin
-import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import com.gugachat.app.core.storage.LocalMediaPathResolver
@@ -83,8 +70,6 @@ import com.gugachat.app.core.theme.GuGroupedCard
 import com.gugachat.app.core.theme.GuLinearProgressBar
 import com.gugachat.app.core.theme.GuMetaText
 import com.gugachat.app.core.theme.GuPill
-import com.gugachat.app.core.theme.GuSectionHeader
-import com.gugachat.app.core.theme.GuSegmentedControl
 import com.gugachat.app.core.theme.GuSettingsRow
 import com.gugachat.app.core.theme.GuSwitchRow
 import com.gugachat.app.core.theme.GuTextField
@@ -273,7 +258,7 @@ internal fun RpCastSection(
                 GuGroupedCard(modifier = Modifier.fillMaxWidth()) {
                     GuSettingsRow(
                         title = if (isZh) "🔄 同步原卡最新设定" else "🔄 Sync Latest Card Fields",
-                        subtitle = if (isZh) "从「${boundCard.name}」同步世界观、立绘与开场白" else "Pull updates from \"${boundCard.name}\"",
+                        subtitle = if (isZh) "从「${boundCard.name}」同步世界观、头像与开场白" else "Pull updates from \"${boundCard.name}\"",
                         icon = Icons.Default.Refresh,
                         iconTint = c.primarySoftInk,
                         iconBg = c.primarySoft,
@@ -322,25 +307,14 @@ internal fun RpCastSection(
             item(key = "__cast_empty__") {
                 GuEmptyState(
                     title = if (isZh) "暂无 NPC 角色" else "No NPCs yet",
-                    subtitle = if (isZh) "点击右上角新增角色，设定人设、好感与 8 表情立绘" else "Tap Add to create companions, rivals, and expression sprites",
+                    subtitle = if (isZh) "点击右上角新增角色，设定人设、好感与头像" else "Tap Add to create companions, rivals, and portraits",
                     icon = Icons.Default.Face,
                 )
             }
         } else {
             items(npcList, key = { it.id }) { npc ->
-                val resolvedPath = remember(npc.spritePath, npc.avatarPath, npc.mood, npc.expressionSprites) {
-                    RpEngine.resolveCharacterSpritePath(npc)
-                }
-                val portraitModel = remember(resolvedPath) {
-                    LocalMediaPathResolver.resolveImageModel(ctx, resolvedPath)
-                }
-                val boundExprCount = remember(npc.expressionSprites, npc.spritePath) {
-                    val exprHits = RpEngine.STANDARD_EXPRESSIONS.count { key ->
-                        npc.expressionSprites.entries.any {
-                            it.key.equals(key, ignoreCase = true) && it.value.isNotBlank()
-                        }
-                    }
-                    if (exprHits > 0) exprHits else if (!npc.spritePath.isNullOrBlank()) 1 else 0
+                val portraitModel = remember(npc.avatarPath) {
+                    LocalMediaPathResolver.resolveImageModel(ctx, npc.avatarPath)
                 }
                 val tier = RpEngine.affinityTier(npc.affinity)
                 val tierLabel = strings.rp.affinityTiers[tier.code] ?: if (isZh) tier.zhLabel else tier.enLabel
@@ -415,12 +389,6 @@ internal fun RpCastSection(
                                     },
                                     variant = if (npc.inScene) GuBadgeVariant.EMERALD else GuBadgeVariant.NEUTRAL,
                                 )
-                                if (boundExprCount > 0) {
-                                    GuBadge(
-                                        text = if (isZh) "立绘 $boundExprCount/8" else "Sprites $boundExprCount/8",
-                                        variant = GuBadgeVariant.BLUE,
-                                    )
-                                }
                                 if (npc.mood.isNotBlank()) {
                                     GuMetaText(
                                         text = npc.mood,
@@ -522,7 +490,7 @@ internal fun RpCastSection(
                             horizontalArrangement = Arrangement.End,
                         ) {
                             GuMetaText(
-                                text = if (isZh) "点击编辑档案与 8 表情立绘 ▸" else "Edit profile & 8 sprites ▸",
+                                text = if (isZh) "点击编辑角色档案与头像 ▸" else "Edit profile & avatar ▸",
                                 color = c.primary,
                             )
                         }
@@ -533,25 +501,17 @@ internal fun RpCastSection(
     }
 }
 
-// ==================== Push/Pop Subpage 1: Character Profile + 8 Sprites Unified ====================
+// ==================== Push/Pop Subpage 1: Character Profile Editor ====================
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 internal fun RpCharacterUnifiedSubpage(
-    rp: RpConfig,
     npc: RpCharacter,
     isNew: Boolean,
-    isGeneratingArt: Boolean,
-    artStatusLabel: String,
     onBack: () -> Unit,
     onSave: (RpCharacter) -> Unit,
     onAutoSaveBeforeBind: (RpCharacter) -> Unit,
     onPickAvatar: (String) -> Unit,
-    onPickExpressionSprite: (charId: String, expressionKey: String) -> Unit,
-    onClearExpressionSprite: (charId: String, expressionKey: String) -> Unit,
-    onGenerateExpressionSprite: (charId: String, expressionKey: String) -> Unit,
-    studioArtModelState: StudioArtModelUiState = StudioArtModelUiState(),
-    onConfigureArtModel: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
@@ -563,15 +523,11 @@ internal fun RpCharacterUnifiedSubpage(
     var role by remember(npc.id) { mutableStateOf(npc.role.ifBlank { "companion" }) }
     var mood by remember(npc.id) { mutableStateOf(npc.mood) }
     var appearance by remember(npc.id) { mutableStateOf(npc.appearance) }
-    var appearancePrompt by remember(npc.id) { mutableStateOf(npc.appearancePrompt) }
     var personality by remember(npc.id) { mutableStateOf(npc.personality) }
     var speakingStyle by remember(npc.id) { mutableStateOf(npc.speakingStyle) }
     var secret by remember(npc.id) { mutableStateOf(npc.secret) }
     var inScene by remember(npc.id) { mutableStateOf(npc.inScene) }
     var affinity by remember(npc.id) { mutableIntStateOf(npc.affinity.coerceIn(-100, 100)) }
-    var stageSlot by remember(npc.id) { mutableStateOf(npc.stageSlot.ifBlank { "auto" }) }
-    var spriteScale by remember(npc.id) { mutableFloatStateOf(npc.spriteScale.coerceIn(0.7f, 1.4f)) }
-    var spriteOffsetY by remember(npc.id) { mutableFloatStateOf(npc.spriteOffsetY.coerceIn(-60f, 60f)) }
 
     fun buildDraft(): RpCharacter = npc.copy(
         id = npc.id.ifBlank { UUID.randomUUID().toString() },
@@ -579,31 +535,15 @@ internal fun RpCharacterUnifiedSubpage(
         role = role.trim().ifBlank { "companion" },
         mood = mood.trim(),
         appearance = appearance.trim(),
-        appearancePrompt = appearancePrompt.trim(),
         personality = personality.trim(),
         speakingStyle = speakingStyle.trim(),
         secret = secret.trim(),
         inScene = inScene,
         affinity = affinity.coerceIn(-100, 100),
-        stageSlot = stageSlot,
-        spriteScale = spriteScale.coerceIn(0.7f, 1.4f),
-        spriteOffsetY = spriteOffsetY.roundToInt().toFloat().coerceIn(-60f, 60f),
     )
 
-    val previewChar = buildDraft()
-    val previewPath = remember(previewChar.mood, npc.expressionSprites, npc.spritePath, npc.avatarPath) {
-        RpEngine.resolveCharacterSpritePath(previewChar)
-    }
-    val previewModel = remember(previewPath) {
-        LocalMediaPathResolver.resolveImageModel(ctx, previewPath)
-    }
     val avatarModel = remember(npc.avatarPath) {
         LocalMediaPathResolver.resolveImageModel(ctx, npc.avatarPath)
-    }
-    val boundCount = remember(npc.expressionSprites) {
-        RpEngine.STANDARD_EXPRESSIONS.count { key ->
-            npc.expressionSprites.entries.any { it.key.equals(key, ignoreCase = true) && it.value.isNotBlank() }
-        }
     }
     val tier = RpEngine.affinityTier(affinity)
     val tierLabel = strings.rp.affinityTiers[tier.code] ?: if (isZh) tier.zhLabel else tier.enLabel
@@ -625,15 +565,6 @@ internal fun RpCharacterUnifiedSubpage(
             },
         )
 
-        AnimatedVisibility(visible = isGeneratingArt) {
-            RpArtProgressBanner(
-                statusLabel = artStatusLabel,
-                modifier = Modifier
-                    .padding(horizontal = 16.dp)
-                    .padding(top = 8.dp),
-            )
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -642,76 +573,6 @@ internal fun RpCharacterUnifiedSubpage(
                 .padding(horizontal = 16.dp, vertical = 12.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Live Mini Stage Preview Window
-            val stageAccent = remember(rp.visualTheme.accentHex) {
-                resolveRpStageAccent(rp.visualTheme.accentHex)
-            }
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(142.dp)
-                    .clip(RoundedCornerShape(16.dp)),
-            ) {
-                TheaterStageBackdrop(
-                    rp = rp,
-                    stageAccent = stageAccent,
-                    activeSlot = stageSlot,
-                    backdropDim = 0.28f,
-                    dimForReading = true,
-                    modifier = Modifier.fillMaxSize(),
-                )
-                val align = when (stageSlot) {
-                    "left" -> Alignment.BottomStart
-                    "right" -> Alignment.BottomEnd
-                    else -> Alignment.BottomCenter
-                }
-                if (previewModel != null) {
-                    Image(
-                        painter = rememberAsyncImagePainter(previewModel),
-                        contentDescription = name,
-                        contentScale = ContentScale.Crop,
-                        alignment = Alignment.TopCenter,
-                        modifier = Modifier
-                            .align(align)
-                            .width(126.dp)
-                            .fillMaxHeight(0.92f)
-                            .graphicsLayer {
-                                scaleX = spriteScale
-                                scaleY = spriteScale
-                                translationY = (spriteOffsetY * 0.45f).dp.toPx()
-                                transformOrigin = TransformOrigin(0.5f, 1.0f)
-                            },
-                    )
-                } else {
-                    Box(
-                        modifier = Modifier
-                            .align(align)
-                            .padding(14.dp),
-                    ) {
-                        RpNpcPortraitAvatar(
-                            character = previewChar,
-                            fallbackName = name.ifBlank { "NPC" },
-                            size = 64.dp,
-                        )
-                    }
-                }
-                Surface(
-                    shape = RoundedCornerShape(999.dp),
-                    color = Color(0xBA0D1220),
-                    modifier = Modifier
-                        .align(Alignment.TopStart)
-                        .padding(8.dp),
-                ) {
-                    Text(
-                        text = "${localizeStageSlot(stageSlot, strings.rp)} · ${(spriteScale * 100f).roundToInt()}%",
-                        color = Color(0xFFFFF4DC),
-                        fontSize = 10.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
-                    )
-                }
-            }
-
             // Profile Fields
             GuCard(modifier = Modifier.fillMaxWidth()) {
                 Row(
@@ -721,7 +582,7 @@ internal fun RpCharacterUnifiedSubpage(
                 ) {
                     Box(
                         modifier = Modifier
-                            .size(50.dp)
+                            .size(56.dp)
                             .clip(CircleShape)
                             .background(c.primarySoft),
                         contentAlignment = Alignment.Center,
@@ -803,16 +664,6 @@ internal fun RpCharacterUnifiedSubpage(
                 )
                 Spacer(Modifier.height(8.dp))
                 GuTextField(
-                    value = appearancePrompt,
-                    onValueChange = { appearancePrompt = it },
-                    label = strings.rp.appearancePromptLabel,
-                    placeholder = strings.rp.appearancePromptPlaceholder,
-                    singleLine = false,
-                    minLines = 2,
-                    maxLines = 3,
-                )
-                Spacer(Modifier.height(8.dp))
-                GuTextField(
                     value = personality,
                     onValueChange = { personality = it },
                     label = strings.rp.leadPersonalityLabel,
@@ -870,201 +721,6 @@ internal fun RpCharacterUnifiedSubpage(
                     )
                 }
             }
-
-            // Stage Transform Controls
-            val slotLabels = remember(strings) {
-                RP_STAGE_SLOT_KEYS.map { localizeStageSlot(it, strings.rp) }
-            }
-            val selectedSlotIdx = RP_STAGE_SLOT_KEYS.indexOfFirst {
-                it.equals(stageSlot, ignoreCase = true)
-            }.coerceAtLeast(0)
-            GuSectionHeader(title = strings.rp.stageSlotLabel)
-            GuCard(modifier = Modifier.fillMaxWidth()) {
-                GuSegmentedControl(
-                    items = slotLabels,
-                    selectedIndex = selectedSlotIdx,
-                    onSelect = { idx -> stageSlot = RP_STAGE_SLOT_KEYS[idx] },
-                    compact = true,
-                    modifier = Modifier.fillMaxWidth(),
-                )
-                Spacer(Modifier.height(10.dp))
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(strings.rp.spriteScaleLabel, color = c.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    GuBadge("${(spriteScale * 100f).roundToInt()}%", variant = GuBadgeVariant.BLUE)
-                }
-                Slider(
-                    value = spriteScale,
-                    onValueChange = { spriteScale = it.coerceIn(0.7f, 1.4f) },
-                    valueRange = 0.7f..1.4f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = c.primary,
-                        activeTrackColor = c.primary,
-                        inactiveTrackColor = c.outline,
-                    ),
-                )
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                ) {
-                    Text(strings.rp.spriteOffsetYLabel, color = c.ink, fontSize = 12.5.sp, fontWeight = FontWeight.Medium)
-                    GuBadge("${spriteOffsetY.roundToInt()} dp", variant = GuBadgeVariant.NEUTRAL)
-                }
-                Slider(
-                    value = spriteOffsetY,
-                    onValueChange = { spriteOffsetY = it.coerceIn(-60f, 60f) },
-                    valueRange = -60f..60f,
-                    colors = SliderDefaults.colors(
-                        thumbColor = c.primary,
-                        activeTrackColor = c.primary,
-                        inactiveTrackColor = c.outline,
-                    ),
-                )
-            }
-
-            // 8 Expression Sprite Slots
-            GuSectionHeader(
-                title = strings.rp.expressionsTitle,
-                trailing = { GuBadge("$boundCount / 8", variant = GuBadgeVariant.BLUE) },
-            )
-            if (onConfigureArtModel != null) {
-                StudioArtModelStatusRow(
-                    state = studioArtModelState,
-                    onConfigure = onConfigureArtModel,
-                )
-            }
-            GuGroupedCard(modifier = Modifier.fillMaxWidth()) {
-                RpEngine.STANDARD_EXPRESSIONS.forEachIndexed { idx, exprKey ->
-                    val boundPath = npc.expressionSprites.entries
-                        .firstOrNull { it.key.equals(exprKey, ignoreCase = true) }
-                        ?.value
-                        ?.trim()
-                        ?.takeIf { it.isNotEmpty() }
-                    val exprModel = remember(boundPath) {
-                        LocalMediaPathResolver.resolveImageModel(ctx, boundPath)
-                    }
-                    val exprLabel = strings.rp.expressionLabels[exprKey] ?: exprKey
-
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .size(width = 48.dp, height = 60.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(c.surfaceSoft)
-                                .clickable {
-                                    val draft = buildDraft()
-                                    if (isNew && name.isNotBlank()) onAutoSaveBeforeBind(draft)
-                                    onPickExpressionSprite(draft.id, exprKey)
-                                },
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            if (exprModel != null) {
-                                Image(
-                                    painter = rememberAsyncImagePainter(exprModel),
-                                    contentDescription = exprLabel,
-                                    contentScale = ContentScale.Crop,
-                                    alignment = Alignment.TopCenter,
-                                    modifier = Modifier.fillMaxSize(),
-                                )
-                            } else {
-                                Icon(
-                                    imageVector = Icons.Default.Face,
-                                    contentDescription = null,
-                                    tint = c.muted.copy(alpha = 0.65f),
-                                    modifier = Modifier.size(22.dp),
-                                )
-                            }
-                        }
-
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(6.dp),
-                        ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                Text(
-                                    text = exprLabel,
-                                    color = c.ink,
-                                    fontSize = 13.sp,
-                                    fontWeight = FontWeight.SemiBold,
-                                )
-                                if (boundPath != null) {
-                                    GuBadge(if (isZh) "已设" else "Set", variant = GuBadgeVariant.EMERALD)
-                                }
-                            }
-                            FlowRow(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                GuButton(
-                                    onClick = {
-                                        val draft = buildDraft()
-                                        if (isNew && name.isNotBlank()) onAutoSaveBeforeBind(draft)
-                                        onPickExpressionSprite(draft.id, exprKey)
-                                    },
-                                    enabled = !isNew || name.isNotBlank(),
-                                    compact = true,
-                                    variant = GuButtonVariant.SUBTLE,
-                                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 32.dp),
-                                ) {
-                                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(strings.rp.pickSpriteBtn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                GuButton(
-                                    onClick = {
-                                        val draft = buildDraft()
-                                        if (isNew && name.isNotBlank()) onAutoSaveBeforeBind(draft)
-                                        onGenerateExpressionSprite(draft.id, exprKey)
-                                    },
-                                    enabled = !isGeneratingArt && (!isNew || name.isNotBlank()),
-                                    compact = true,
-                                    variant = GuButtonVariant.HONEY,
-                                    contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                                    modifier = Modifier.heightIn(min = 32.dp),
-                                ) {
-                                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(13.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text(strings.rp.aiGenExpressionBtn, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                }
-                                if (boundPath != null) {
-                                    GuButton(
-                                        onClick = { onClearExpressionSprite(npc.id, exprKey) },
-                                        compact = true,
-                                        variant = GuButtonVariant.SECONDARY,
-                                        contentPadding = PaddingValues(horizontal = 9.dp, vertical = 4.dp),
-                                        modifier = Modifier.heightIn(min = 32.dp),
-                                    ) {
-                                        Text(strings.rp.clearSpriteBtn, color = c.danger, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    if (idx < RpEngine.STANDARD_EXPRESSIONS.lastIndex) {
-                        HorizontalDivider(
-                            modifier = Modifier.padding(start = 70.dp),
-                            thickness = theme.borderWidth,
-                            color = c.border.copy(alpha = 0.65f),
-                        )
-                    }
-                }
-            }
         }
     }
 }
-
-// ==================== Tab 1: 状态 (Act/Scene + Inline Vitals + Stepper Stats + Saves + CG/Endings) ====================

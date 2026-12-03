@@ -125,29 +125,29 @@ private val EMPTY_STARTER_TEMPLATES = listOf(
     EmptyStarterTemplate(
         id = "rp_portrait",
         drawableRes = R.drawable.showcase_t7,
-        titleZh = "清冷角色立绘",
-        titleEn = "Character Portrait",
-        badgeZh = "2:3 立绘",
+        titleZh = "清冷角色插画",
+        titleEn = "Character Illustration",
+        badgeZh = "2:3 人物",
         badgeEn = "2:3 Portrait",
         aspectRatio = "2:3",
-        promptZh = "银白色微卷碎发的清冷系角色半身立绘，细腻五官与通透眼神，柔和逆光轮廓光，剧场级日系厚涂插画，干净背景",
-        promptEn = "Half-body character portrait with silver tousled hair, luminous eyes, soft rim light, refined anime painterly illustration, clean backdrop",
+        promptZh = "银白色微卷碎发的清冷系角色半身插画，细腻五官与通透眼神，柔和逆光轮廓光，动画电影级日系厚涂插画，干净背景",
+        promptEn = "Half-body character illustration with silver tousled hair, luminous eyes, soft rim light, refined anime painterly illustration, clean backdrop",
     ),
     EmptyStarterTemplate(
-        id = "theater_cg",
+        id = "anime_scene",
         drawableRes = R.drawable.showcase_t3,
-        titleZh = "夏日剧场 CG",
-        titleEn = "Theater Scene CG",
-        badgeZh = "16:9 CG",
-        badgeEn = "16:9 CG",
+        titleZh = "夏日海边插画",
+        titleEn = "Summer Sea Illustration",
+        badgeZh = "16:9 风景",
+        badgeEn = "16:9 Wide",
         aspectRatio = "16:9",
-        promptZh = "行驶在浅水镜面海面铁轨上的复古电车，远方高耸的夏日积雨云与温柔晚霞，动画电影级宽画幅剧场 CG，治愈色彩",
-        promptEn = "Vintage pastel train gliding along mirror-sea tracks toward sunlit summer cumulus clouds and twilight sky, anime film theater CG, 16:9 wide shot",
+        promptZh = "行驶在浅水镜面海面铁轨上的复古电车，远方高耸的夏日积雨云与温柔晚霞，动画电影级宽画幅风景插画，治愈色彩",
+        promptEn = "Vintage pastel train gliding along mirror-sea tracks toward sunlit summer cumulus clouds and twilight sky, anime film wide illustration, 16:9",
     ),
     EmptyStarterTemplate(
-        id = "cyber_cg",
+        id = "cyber_scene",
         drawableRes = R.drawable.showcase_t5,
-        titleZh = "赛博雨夜剧照",
+        titleZh = "赛博雨夜插画",
         titleEn = "Cyber Rain Scene",
         badgeZh = "9:16 竖幅",
         badgeEn = "9:16 Tall",
@@ -651,7 +651,7 @@ private fun GalleryEmptyInspirationStage(
             horizontalArrangement = Arrangement.SpaceBetween,
         ) {
             Text(
-                text = if (isZh) "精选立绘与剧场 CG 模板" else "Curated Portrait & Theater CG",
+                text = if (isZh) "精选二次元插画模板" else "Curated Illustration Templates",
                 color = c.muted,
                 fontSize = 12.sp,
                 fontWeight = FontWeight.SemiBold,
@@ -668,7 +668,7 @@ private fun GalleryEmptyInspirationStage(
             )
         }
 
-        // 3 curated RP portrait / theater CG templates
+        // 3 curated starter illustration templates
         Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
             EMPTY_STARTER_TEMPLATES.forEach { tpl ->
                 GuCard(
@@ -796,7 +796,7 @@ private fun CompanionCreateCard(
                 textAlign = TextAlign.Center,
             )
             GuMetaText(
-                text = if (isZh) "新提示词 · 立绘/剧照" else "New prompt · Remix",
+                text = if (isZh) "新提示词 · 插画/同款" else "New prompt · Remix",
                 maxLines = 1,
             )
             Spacer(Modifier.height(2.dp))

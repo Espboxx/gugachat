@@ -42,7 +42,7 @@ import androidx.compose.material.icons.filled.ExpandLess
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Face
 import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Theaters
+import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -53,8 +53,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberModalBottomSheetState
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.CompositionLocalProvider
-import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -68,7 +66,6 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalView
 import com.gugachat.app.core.storage.LocalMediaPathResolver
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
@@ -78,8 +75,6 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
-import androidx.compose.ui.window.DialogWindowProvider
-import androidx.core.view.WindowCompat
 import coil.compose.rememberAsyncImagePainter
 import com.gugachat.app.core.i18n.AppLanguage
 import com.gugachat.app.core.i18n.LocalAppStrings
@@ -147,7 +142,7 @@ fun RpWizardDialog(
     }
 
     val playStyles = remember {
-        listOf(RpPlayStyle.chengguang, RpPlayStyle.tavern, RpPlayStyle.trpg)
+        listOf(RpPlayStyle.tavern, RpPlayStyle.trpg)
     }
     val playStyleLabels = remember(strings) {
         playStyles.map { rpPlayStyleLabel(it, strings.rp) }
@@ -159,16 +154,7 @@ fun RpWizardDialog(
     GuModalBottomSheet(
         onDismissRequest = onDismiss,
         sheetState = sheetState,
-        scrimColor = Color(0x8C060912),
     ) {
-        val dialogView = LocalView.current
-        SideEffect {
-            val window = (dialogView.parent as? DialogWindowProvider)?.window ?: return@SideEffect
-            val controller = WindowCompat.getInsetsController(window, dialogView)
-            controller.isAppearanceLightStatusBars = false
-            controller.isAppearanceLightNavigationBars = !theme.isDark
-        }
-
         Column(
             modifier = Modifier
                 .fillMaxWidth()
@@ -320,7 +306,7 @@ fun RpWizardDialog(
                             val isSelected = selectedGlobalCard == null && selectedPreset == preset.id
                             val visual = remember(preset.id) { resolveRpPresetCoverVisual(preset.id) }
                             val presetCoverModel = remember(preset.id) {
-                                LocalMediaPathResolver.resolveImageModel(ctx, preset.primarySpritePath)
+                                LocalMediaPathResolver.resolveImageModel(ctx, preset.primaryAvatarPath)
                             }
                             val presetLabel = strings.rp.presets[preset.id] ?: preset.name
                             val presetGreetings = (if (preset.config.greeting.isNotBlank()) 1 else 0) +
@@ -698,7 +684,7 @@ fun RpWizardDialog(
                     },
                     modifier = Modifier.weight(1f),
                 ) {
-                    Icon(Icons.Default.Theaters, contentDescription = null, modifier = Modifier.size(16.dp))
+                    Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(strings.rp.wizardStartBtn, fontWeight = FontWeight.SemiBold)
                 }
@@ -707,7 +693,7 @@ fun RpWizardDialog(
     }
 }
 
-// ==================== Dark-Gold Fate Dice Panel ====================
+// ==================== Fate Dice Panel ====================
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -717,13 +703,11 @@ fun RpDiceDialog(
     onRoll: (expression: String, skill: String?, difficulty: Int?, mode: String) -> Unit,
 ) {
     val strings = LocalAppStrings.current
-    val outerTheme = LocalAppTheme.current
+    val theme = LocalAppTheme.current
+    val c = theme.colors
     val isZh = strings.language == AppLanguage.ZH
-    val goldAccent = remember(rp?.visualTheme?.accentHex) {
-        parseOptionalHexColor(rp?.visualTheme?.accentHex) ?: Color(0xFFF5C563)
-    }
-    val darkStageTheme = remember(outerTheme, goldAccent) {
-        deriveRpStageAppTheme(outerTheme, goldAccent)
+    val rpAccent = remember(rp?.visualTheme?.accentHex, c.accent) {
+        resolveRpAccent(rp?.visualTheme?.accentHex, c.accent)
     }
     val isD100Ruleset = rp?.systemRules?.contains("d100", ignoreCase = true) == true
 
@@ -754,299 +738,314 @@ fun RpDiceDialog(
         onDismissRequest = onDismiss,
         properties = DialogProperties(usePlatformDefaultWidth = false),
     ) {
-        CompositionLocalProvider(LocalAppTheme provides darkStageTheme) {
-            Surface(
+        Surface(
+            modifier = Modifier
+                .fillMaxWidth(0.92f)
+                .imePadding(),
+            shape = RoundedCornerShape(24.dp),
+            color = c.surface,
+            border = BorderStroke(
+                width = if (theme.isDark) 0.8.dp else theme.borderWidth,
+                color = if (theme.isDark) rpAccent.copy(alpha = 0.50f) else c.border,
+            ),
+            shadowElevation = if (theme.isDark) 14.dp else 8.dp,
+        ) {
+            Column(
                 modifier = Modifier
-                    .fillMaxWidth(0.92f)
-                    .imePadding(),
-                shape = RoundedCornerShape(24.dp),
-                color = Color(0xFF0F1524),
-                border = BorderStroke(0.8.dp, goldAccent.copy(alpha = 0.55f)),
-                shadowElevation = 14.dp,
+                    .fillMaxWidth()
+                    .verticalScroll(rememberScrollState())
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .verticalScroll(rememberScrollState())
-                        .padding(16.dp),
-                    verticalArrangement = Arrangement.spacedBy(14.dp),
+                // Header + Close
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    // Header + Close
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    Box(
+                        modifier = Modifier
+                            .size(34.dp)
+                            .clip(RoundedCornerShape(10.dp))
+                            .background(rpAccent.copy(alpha = if (theme.isDark) 0.18f else 0.14f)),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        Box(
-                            modifier = Modifier
-                                .size(34.dp)
-                                .clip(RoundedCornerShape(10.dp))
-                                .background(goldAccent.copy(alpha = 0.16f)),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Icon(
-                                imageVector = Icons.Default.Casino,
-                                contentDescription = null,
-                                tint = goldAccent,
-                                modifier = Modifier.size(19.dp),
-                            )
-                        }
-                        Column(
-                            modifier = Modifier.weight(1f),
-                            verticalArrangement = Arrangement.spacedBy(1.dp),
-                        ) {
-                            Text(
-                                text = strings.rp.diceTitle,
-                                color = Color(0xFFFFF6E3),
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Bold,
-                            )
-                            GuMetaText(
-                                text = if (isZh) "点选属性自动代入技能修正与难度" else "Tap a stat chip to auto-fill check & DC",
-                                color = Color(0xFFA7B3CB),
-                            )
-                        }
-                        IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
-                            Icon(
-                                imageVector = Icons.Default.Close,
-                                contentDescription = strings.common.close,
-                                tint = Color(0xFFA7B3CB),
-                                modifier = Modifier.size(18.dp),
-                            )
-                        }
-                    }
-
-                    // Top Horizontal Stat / NPC Check Chips
-                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        GuMetaText(
-                            text = if (isZh) "属性 / 检定筹码" else "Stat / Check Chips",
-                            color = Color(0xFFA7B3CB),
+                        Icon(
+                            imageVector = Icons.Default.Casino,
+                            contentDescription = null,
+                            tint = rpAccent,
+                            modifier = Modifier.size(19.dp),
                         )
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .horizontalScroll(rememberScrollState()),
-                            horizontalArrangement = Arrangement.spacedBy(7.dp),
-                        ) {
-                            activeChipStats.forEach { (statName, statVal) ->
-                                val selected = skill == statName
-                                Surface(
-                                    onClick = {
-                                        skill = statName
-                                        if (isD100Selected) {
-                                            formula = "1d100"
-                                            dcValue = statVal.coerceIn(1, 100)
-                                        } else {
-                                            if (rp != null && rp.autoDiceSkillBonus && stats.containsKey(statName)) {
-                                                formula = RpEngine.resolveSkillModifier(statName, rp).first
-                                            } else {
-                                                formula = "1d20"
-                                            }
-                                            dcValue = when {
-                                                statVal in 1..30 -> statVal.coerceIn(1, 30)
-                                                else -> 12
-                                            }
-                                        }
-                                    },
-                                    shape = RoundedCornerShape(999.dp),
-                                    color = if (selected) goldAccent.copy(alpha = 0.24f) else Color(0xFF192136),
-                                    border = BorderStroke(
-                                        0.6.dp,
-                                        if (selected) goldAccent else Color(0x38CBD5E1),
-                                    ),
-                                ) {
-                                    Text(
-                                        text = "$statName · $statVal",
-                                        color = if (selected) Color(0xFFFFF4DC) else Color(0xFFD8E1F2),
-                                        fontSize = 12.sp,
-                                        fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
-                                        modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
-                                    )
-                                }
-                            }
-                        }
                     }
-
-                    // Center Visual Die Preview + DC GuInlineStepper
-                    Surface(
-                        shape = RoundedCornerShape(18.dp),
-                        color = Color(0xFF161D30),
-                        border = BorderStroke(0.6.dp, goldAccent.copy(alpha = 0.34f)),
-                        modifier = Modifier.fillMaxWidth(),
+                    Column(
+                        modifier = Modifier.weight(1f),
+                        verticalArrangement = Arrangement.spacedBy(1.dp),
                     ) {
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(horizontal = 14.dp, vertical = 14.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(14.dp),
-                        ) {
-                            // Large Skeuomorphic Dark-Gold Die Face
-                            Box(
-                                modifier = Modifier
-                                    .size(84.dp)
-                                    .clip(RoundedCornerShape(20.dp))
-                                    .background(
-                                        Brush.radialGradient(
-                                            listOf(
-                                                goldAccent.copy(alpha = 0.28f),
-                                                Color(0xFF1E1712),
-                                                Color(0xFF111624),
-                                            ),
-                                        ),
-                                    )
-                                    .border(1.2.dp, goldAccent.copy(alpha = 0.78f), RoundedCornerShape(20.dp)),
-                                contentAlignment = Alignment.Center,
-                            ) {
-                                Column(
-                                    horizontalAlignment = Alignment.CenterHorizontally,
-                                    verticalArrangement = Arrangement.spacedBy(2.dp),
-                                ) {
-                                    Text(
-                                        text = formula.uppercase(),
-                                        color = goldAccent,
-                                        fontSize = if (formula.length > 5) 14.sp else 18.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        fontFamily = FontFamily.Monospace,
-                                    )
-                                    GuMetaText(
-                                        text = skill.ifBlank { if (isZh) "自由掷骰" else "Free Roll" },
-                                        color = Color(0xFFFFF4DC),
-                                    )
-                                }
-                            }
-
-                            // DC Stepper + Formula Quick Switches
-                            Column(
-                                modifier = Modifier.weight(1f),
-                                verticalArrangement = Arrangement.spacedBy(10.dp),
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                ) {
-                                    Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                                        Text(
-                                            text = if (isZh) "目标难度 DC" else "Target DC",
-                                            color = Color(0xFFF3F6FC),
-                                            fontSize = 12.5.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                        )
-                                        GuMetaText(
-                                            text = "1~$maxDc",
-                                            color = Color(0xFFA7B3CB),
-                                        )
-                                    }
-                                    GuInlineStepper(
-                                        valueText = "DC $dcValue",
-                                        canDecrement = dcValue > 1,
-                                        canIncrement = dcValue < maxDc,
-                                        onDecrement = { dcValue = (dcValue - 1).coerceIn(1, maxDc) },
-                                        onIncrement = { dcValue = (dcValue + 1).coerceIn(1, maxDc) },
-                                    )
-                                }
-
-                                Row(
-                                    modifier = Modifier
-                                        .fillMaxWidth()
-                                        .horizontalScroll(rememberScrollState()),
-                                    horizontalArrangement = Arrangement.spacedBy(5.dp),
-                                ) {
-                                    listOf("1d20", "1d100", "2d6+2", "1d12").forEach { f ->
-                                        val selected = formula == f
-                                        Surface(
-                                            onClick = {
-                                                formula = f
-                                                dcValue = if (f.contains("d100")) dcValue.coerceIn(1, 100) else dcValue.coerceIn(1, 30)
-                                            },
-                                            shape = RoundedCornerShape(8.dp),
-                                            color = if (selected) goldAccent.copy(alpha = 0.22f) else Color(0xFF1F2840),
-                                        ) {
-                                            Text(
-                                                text = f,
-                                                color = if (selected) goldAccent else Color(0xFFCBD5E1),
-                                                fontSize = 11.sp,
-                                                fontWeight = FontWeight.SemiBold,
-                                                fontFamily = FontFamily.Monospace,
-                                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
-                                            )
-                                        }
-                                    }
-                                }
-                            }
-                        }
+                        Text(
+                            text = strings.rp.diceTitle,
+                            color = c.ink,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold,
+                        )
+                        GuMetaText(
+                            text = if (isZh) "点选属性自动代入技能修正与难度" else "Tap a stat chip to auto-fill check & DC",
+                            color = c.muted,
+                        )
                     }
+                    IconButton(onClick = onDismiss, modifier = Modifier.size(32.dp)) {
+                        Icon(
+                            imageVector = Icons.Default.Close,
+                            contentDescription = strings.common.close,
+                            tint = c.muted,
+                            modifier = Modifier.size(18.dp),
+                        )
+                    }
+                }
 
-                    // Floating Segmented Control: [劣势 | 普通 | 优势]
-                    GuSegmentedControl(
-                        items = diceModeLabels,
-                        selectedIndex = diceModes.indexOf(mode).coerceAtLeast(1),
-                        onSelect = { idx -> mode = diceModes[idx] },
-                        modifier = Modifier.fillMaxWidth(),
+                // Top Horizontal Stat / NPC Check Chips
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    GuMetaText(
+                        text = if (isZh) "属性 / 检定筹码" else "Stat / Check Chips",
+                        color = c.muted,
                     )
-
-                    // Optional Collapsed Custom Override
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .clickable { showCustomInput = !showCustomInput }
-                            .padding(vertical = 2.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.SpaceBetween,
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(7.dp),
                     ) {
-                        GuMetaText(
-                            text = if (isZh) "自定义公式与技能名称" else "Custom formula & skill name",
-                            color = Color(0xFFA7B3CB),
-                        )
-                        Icon(
-                            imageVector = if (showCustomInput) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
-                            contentDescription = null,
-                            tint = Color(0xFFA7B3CB),
-                            modifier = Modifier.size(16.dp),
-                        )
-                    }
-
-                    AnimatedVisibility(visible = showCustomInput) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            GuTextField(
-                                value = formula,
-                                onValueChange = { formula = it },
-                                label = strings.rp.diceFormulaLabel,
-                                modifier = Modifier.weight(0.9f),
-                            )
-                            GuTextField(
-                                value = skill,
-                                onValueChange = { skill = it },
-                                label = strings.rp.diceSkillLabel,
-                                placeholder = strings.rp.diceSkillPlaceholder,
-                                modifier = Modifier.weight(1.1f),
-                            )
+                        activeChipStats.forEach { (statName, statVal) ->
+                            val selected = skill == statName
+                            Surface(
+                                onClick = {
+                                    skill = statName
+                                    if (isD100Selected) {
+                                        formula = "1d100"
+                                        dcValue = statVal.coerceIn(1, 100)
+                                    } else {
+                                        if (rp != null && rp.autoDiceSkillBonus && stats.containsKey(statName)) {
+                                            formula = RpEngine.resolveSkillModifier(statName, rp).first
+                                        } else {
+                                            formula = "1d20"
+                                        }
+                                        dcValue = when {
+                                            statVal in 1..30 -> statVal.coerceIn(1, 30)
+                                            else -> 12
+                                        }
+                                    }
+                                },
+                                shape = RoundedCornerShape(999.dp),
+                                color = if (selected) {
+                                    rpAccent.copy(alpha = if (theme.isDark) 0.24f else 0.16f)
+                                } else {
+                                    c.surfaceSoft
+                                },
+                                border = BorderStroke(
+                                    width = if (selected) 0.8.dp else theme.borderWidth,
+                                    color = if (selected) rpAccent else c.border,
+                                ),
+                            ) {
+                                Text(
+                                    text = "$statName · $statVal",
+                                    color = if (selected) c.ink else c.muted,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium,
+                                    modifier = Modifier.padding(horizontal = 11.dp, vertical = 6.dp),
+                                )
+                            }
                         }
                     }
+                }
 
-                    // Primary Roll CTA
-                    GuButton(
-                        onClick = {
-                            onRoll(
-                                formula.trim(),
-                                skill.trim().takeIf { it.isNotEmpty() },
-                                dcValue.coerceIn(1, maxDc),
-                                mode,
-                            )
-                            onDismiss()
-                        },
-                        enabled = formula.isNotBlank(),
-                        variant = GuButtonVariant.HONEY,
-                        modifier = Modifier.fillMaxWidth(),
+                // Center Visual Die Preview + DC GuInlineStepper
+                Surface(
+                    shape = RoundedCornerShape(18.dp),
+                    color = c.surfaceSoft,
+                    border = BorderStroke(
+                        width = theme.borderWidth,
+                        color = if (theme.isDark) rpAccent.copy(alpha = 0.34f) else c.border,
+                    ),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 14.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(17.dp))
-                        Spacer(Modifier.width(7.dp))
-                        Text(strings.rp.diceRollBtn, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+                        // Large Die Face Preview
+                        Box(
+                            modifier = Modifier
+                                .size(84.dp)
+                                .clip(RoundedCornerShape(20.dp))
+                                .background(
+                                    Brush.radialGradient(
+                                        listOf(
+                                            rpAccent.copy(alpha = if (theme.isDark) 0.28f else 0.18f),
+                                            c.surface,
+                                        ),
+                                    ),
+                                )
+                                .border(1.2.dp, rpAccent.copy(alpha = 0.72f), RoundedCornerShape(20.dp)),
+                            contentAlignment = Alignment.Center,
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(2.dp),
+                            ) {
+                                Text(
+                                    text = formula.uppercase(),
+                                    color = if (theme.isDark) rpAccent else c.ink,
+                                    fontSize = if (formula.length > 5) 14.sp else 18.sp,
+                                    fontWeight = FontWeight.Bold,
+                                    fontFamily = FontFamily.Monospace,
+                                )
+                                GuMetaText(
+                                    text = skill.ifBlank { if (isZh) "自由掷骰" else "Free Roll" },
+                                    color = c.muted,
+                                )
+                            }
+                        }
+
+                        // DC Stepper + Formula Quick Switches
+                        Column(
+                            modifier = Modifier.weight(1f),
+                            verticalArrangement = Arrangement.spacedBy(10.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.fillMaxWidth(),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                            ) {
+                                Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+                                    Text(
+                                        text = if (isZh) "目标难度 DC" else "Target DC",
+                                        color = c.ink,
+                                        fontSize = 12.5.sp,
+                                        fontWeight = FontWeight.SemiBold,
+                                    )
+                                    GuMetaText(
+                                        text = "1~$maxDc",
+                                        color = c.muted,
+                                    )
+                                }
+                                GuInlineStepper(
+                                    valueText = "DC $dcValue",
+                                    canDecrement = dcValue > 1,
+                                    canIncrement = dcValue < maxDc,
+                                    onDecrement = { dcValue = (dcValue - 1).coerceIn(1, maxDc) },
+                                    onIncrement = { dcValue = (dcValue + 1).coerceIn(1, maxDc) },
+                                )
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                listOf("1d20", "1d100", "2d6+2", "1d12").forEach { f ->
+                                    val selected = formula == f
+                                    Surface(
+                                        onClick = {
+                                            formula = f
+                                            dcValue = if (f.contains("d100")) dcValue.coerceIn(1, 100) else dcValue.coerceIn(1, 30)
+                                        },
+                                        shape = RoundedCornerShape(8.dp),
+                                        color = if (selected) {
+                                            rpAccent.copy(alpha = if (theme.isDark) 0.22f else 0.16f)
+                                        } else {
+                                            c.surface
+                                        },
+                                        border = BorderStroke(
+                                            width = theme.borderWidth,
+                                            color = if (selected) rpAccent.copy(alpha = 0.7f) else c.border.copy(alpha = 0.7f),
+                                        ),
+                                    ) {
+                                        Text(
+                                            text = f,
+                                            color = if (selected) (if (theme.isDark) rpAccent else c.ink) else c.muted,
+                                            fontSize = 11.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            fontFamily = FontFamily.Monospace,
+                                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                                        )
+                                    }
+                                }
+                            }
+                        }
                     }
+                }
+
+                // Floating Segmented Control: [劣势 | 普通 | 优势]
+                GuSegmentedControl(
+                    items = diceModeLabels,
+                    selectedIndex = diceModes.indexOf(mode).coerceAtLeast(1),
+                    onSelect = { idx -> mode = diceModes[idx] },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+
+                // Optional Collapsed Custom Override
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { showCustomInput = !showCustomInput }
+                        .padding(vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                ) {
+                    GuMetaText(
+                        text = if (isZh) "自定义公式与技能名称" else "Custom formula & skill name",
+                        color = c.muted,
+                    )
+                    Icon(
+                        imageVector = if (showCustomInput) Icons.Default.ExpandLess else Icons.Default.ExpandMore,
+                        contentDescription = null,
+                        tint = c.muted,
+                        modifier = Modifier.size(16.dp),
+                    )
+                }
+
+                AnimatedVisibility(visible = showCustomInput) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GuTextField(
+                            value = formula,
+                            onValueChange = { formula = it },
+                            label = strings.rp.diceFormulaLabel,
+                            modifier = Modifier.weight(0.9f),
+                        )
+                        GuTextField(
+                            value = skill,
+                            onValueChange = { skill = it },
+                            label = strings.rp.diceSkillLabel,
+                            placeholder = strings.rp.diceSkillPlaceholder,
+                            modifier = Modifier.weight(1.1f),
+                        )
+                    }
+                }
+
+                // Primary Roll CTA
+                GuButton(
+                    onClick = {
+                        onRoll(
+                            formula.trim(),
+                            skill.trim().takeIf { it.isNotEmpty() },
+                            dcValue.coerceIn(1, maxDc),
+                            mode,
+                        )
+                        onDismiss()
+                    },
+                    enabled = formula.isNotBlank(),
+                    variant = GuButtonVariant.HONEY,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(17.dp))
+                    Spacer(Modifier.width(7.dp))
+                    Text(strings.rp.diceRollBtn, fontSize = 14.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }

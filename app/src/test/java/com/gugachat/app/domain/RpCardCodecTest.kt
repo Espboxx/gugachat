@@ -386,7 +386,7 @@ class RpCardCodecTest {
     }
 
     @Test
-    fun exportCardToPngBytesFromPaths_usesAssetReaderForBundledSprites() {
+    fun exportCardToPngBytesFromPaths_usesAssetReaderForBundledAvatars() {
         val palace = RpPresets.findById("palace_intrigue").config
         val requestedAssets = mutableListOf<String>()
         val pngCover = buildMinimalValidPng()

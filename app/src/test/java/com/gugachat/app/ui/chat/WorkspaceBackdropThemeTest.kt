@@ -81,22 +81,24 @@ class WorkspaceBackdropThemeTest {
     }
 
     @Test
-    fun `resolveRpStageAccent parses 6-digit and 8-digit hex and falls back cleanly`() {
-        val defaultGold = Color(0xFFF5C563)
+    fun `resolveRpAccent parses 6-digit and 8-digit hex and falls back cleanly`() {
+        val defaultGold = Color(0xFFD9A441)
+        val customFallback = Color(0xFF336699)
 
-        assertEquals(Color(0xFFFF6B6B), resolveRpStageAccent("#FF6B6B"))
-        assertEquals(Color(0xFF4361EE), resolveRpStageAccent("  4361ee "))
-        assertEquals(Color(0x804361EE), resolveRpStageAccent("#804361EE"))
-        assertEquals(Color(0xCC112233), resolveRpStageAccent("cc112233"))
+        assertEquals(Color(0xFFFF6B6B), resolveRpAccent("#FF6B6B"))
+        assertEquals(Color(0xFF4361EE), resolveRpAccent("  4361ee "))
+        assertEquals(Color(0x804361EE), resolveRpAccent("#804361EE"))
+        assertEquals(Color(0xCC112233), resolveRpAccent("cc112233"))
 
-        assertEquals(defaultGold, resolveRpStageAccent(null))
-        assertEquals(defaultGold, resolveRpStageAccent(""))
-        assertEquals(defaultGold, resolveRpStageAccent("   "))
-        assertEquals(defaultGold, resolveRpStageAccent("#123"))
-        assertEquals(defaultGold, resolveRpStageAccent("#GGGGGG"))
-        assertEquals(defaultGold, resolveRpStageAccent("#1234567"))
-        assertEquals(defaultGold, resolveRpStageAccent("#123456789"))
-        assertEquals(defaultGold, resolveRpStageAccent("not-a-color"))
+        assertEquals(defaultGold, resolveRpAccent(null))
+        assertEquals(defaultGold, resolveRpAccent(""))
+        assertEquals(defaultGold, resolveRpAccent("   "))
+        assertEquals(defaultGold, resolveRpAccent("#123"))
+        assertEquals(defaultGold, resolveRpAccent("#GGGGGG"))
+        assertEquals(defaultGold, resolveRpAccent("#1234567"))
+        assertEquals(defaultGold, resolveRpAccent("#123456789"))
+        assertEquals(defaultGold, resolveRpAccent("not-a-color"))
+        assertEquals(customFallback, resolveRpAccent("bad-hex", fallback = customFallback))
     }
 
     @Test
@@ -130,33 +132,5 @@ class WorkspaceBackdropThemeTest {
             assertNotEquals(c.primarySoft, c.primarySoftInk)
             assertNotEquals(c.tag, c.tagInk)
         }
-    }
-
-    @Test
-    fun `deriveRpStageAppTheme forces dark frosted glass palette with stage accent`() {
-        val lightBase = resolveAppTheme(ThemeStyle.GUGUGA, isDark = false)
-        val customAccent = resolveRpStageAccent("#E06D9A")
-        val derived = deriveRpStageAppTheme(lightBase, customAccent)
-
-        assertTrue(derived.isDark)
-        assertEquals(lightBase.style, derived.style)
-        assertEquals(lightBase.borderWidth, derived.borderWidth)
-        assertEquals(lightBase.cardRadius, derived.cardRadius)
-
-        val c = derived.colors
-        assertEquals(Color.Transparent, c.page)
-        assertEquals(Color(0xCC111624), c.surface)
-        assertEquals(Color(0xDE161D2F), c.surfaceElevated)
-        assertEquals(Color(0xB8192136), c.surfaceSoft)
-        assertEquals(Color(0x78090D18), c.awning)
-        assertEquals(Color(0xFFF3F6FC), c.ink)
-        assertEquals(Color(0xFFA7B3CB), c.muted)
-        assertEquals(customAccent.copy(alpha = 0.34f), c.border)
-        assertEquals(Color(0x5594A3B8), c.outline)
-        assertEquals(customAccent, c.accent)
-        assertEquals(Color(0xCC2C2014), c.tag)
-        assertEquals(Color(0xFFFDE68A), c.tagInk)
-        assertEquals(Color(0xCC1A274A), c.primarySoft)
-        assertEquals(Color(0xFFBED2FF), c.primarySoftInk)
     }
 }

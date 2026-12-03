@@ -1,9 +1,7 @@
 package com.gugachat.app.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -30,7 +28,6 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Book
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Delete
@@ -41,7 +38,6 @@ import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Image
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material.icons.filled.Save
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.UploadFile
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
@@ -66,17 +62,12 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.graphicsLayer
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import com.gugachat.app.core.storage.LocalMediaPathResolver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import coil.compose.rememberAsyncImagePainter
 import com.gugachat.app.core.i18n.AppLanguage
 import com.gugachat.app.core.i18n.LocalAppStrings
-import com.gugachat.app.core.i18n.fmt
 import com.gugachat.app.core.theme.GuBadge
 import com.gugachat.app.core.theme.GuBadgeVariant
 import com.gugachat.app.core.theme.GuButton
@@ -104,7 +95,6 @@ import com.gugachat.app.domain.chat.NovelLoreEntry
 import com.gugachat.app.domain.chat.RpConfig
 import com.gugachat.app.domain.chat.RpPlayStyle
 import com.gugachat.app.domain.chat.WorldbookEngine
-import kotlinx.coroutines.delay
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -112,16 +102,12 @@ internal fun RpWorldAndLoreSection(
     rp: RpConfig,
     lore: List<NovelLoreEntry>,
     triggeredLoreIds: Set<String>,
-    isGeneratingArt: Boolean,
     modifier: Modifier = Modifier,
     worldbooks: List<WorldbookEntity> = emptyList(),
     mountedWorldbookRefs: List<ConversationWorldbookCrossRef> = emptyList(),
     assetActions: RpStudioAssetActions? = null,
     onSetPlayStyle: (RpPlayStyle) -> Unit,
     onUpdateConfig: ((RpConfig) -> RpConfig) -> Unit,
-    onPickSceneImage: () -> Unit,
-    onClearSceneImage: () -> Unit,
-    onGenerateSceneCg: () -> Unit,
     onExportCardPng: () -> Unit,
     onExportCardJson: () -> Unit,
     onAddLore: () -> Unit,
@@ -132,13 +118,10 @@ internal fun RpWorldAndLoreSection(
     onDeleteLore: (String) -> Unit,
     params: ChatParams = ChatParams(),
     onUpdateMinOutput: ((minChars: Int?, autoContinue: Boolean) -> Unit)? = null,
-    studioArtModelState: StudioArtModelUiState = StudioArtModelUiState(),
-    onConfigureArtModel: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
     val c = theme.colors
-    val ctx = LocalContext.current
     val isZh = strings.language == AppLanguage.ZH
 
     var searchQuery by remember { mutableStateOf("") }
@@ -159,7 +142,7 @@ internal fun RpWorldAndLoreSection(
         allWorldbooks.filter { it.globalEnabled && it.id !in mountedIds }
     }
 
-    val playStyles = remember { listOf(RpPlayStyle.chengguang, RpPlayStyle.tavern, RpPlayStyle.trpg) }
+    val playStyles = remember { listOf(RpPlayStyle.tavern, RpPlayStyle.trpg) }
     val playStyleLabels = remember(strings) { playStyles.map { rpPlayStyleLabel(it, strings.rp) } }
 
     var worldview by remember(rp.worldview) { mutableStateOf(rp.worldview) }
@@ -174,11 +157,6 @@ internal fun RpWorldAndLoreSection(
         authorNote != rp.authorNote ||
         postHistory != rp.postHistoryInstructions ||
         mesExample != rp.mesExample
-
-    val sceneFile = remember(rp.state.sceneImagePath) {
-        LocalMediaPathResolver.resolveFile(ctx.applicationContext.filesDir.absolutePath, rp.state.sceneImagePath)
-            ?.takeIf { it.isFile }
-    }
 
     val filteredLore = remember(lore, searchQuery, selectedCat) {
         val q = searchQuery.trim().lowercase()
@@ -538,12 +516,6 @@ internal fun RpWorldAndLoreSection(
                 GuGroupedCard(modifier = Modifier.fillMaxWidth()) {
                     Column(modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp)) {
                         GuSwitchRow(
-                            label = if (isZh) "剧场模式（视觉小说舞台）" else "Theater Mode (VN Stage)",
-                            checked = rp.theaterMode,
-                            onCheckedChange = { v -> onUpdateConfig { it.copy(theaterMode = v) } },
-                        )
-                        HorizontalDivider(thickness = theme.borderWidth, color = c.border.copy(alpha = 0.6f))
-                        GuSwitchRow(
                             label = strings.rp.enableChoicesToggle,
                             checked = rp.enableChoices,
                             onCheckedChange = { v -> onUpdateConfig { it.copy(enableChoices = v) } },
@@ -577,66 +549,6 @@ internal fun RpWorldAndLoreSection(
                             isZh = isZh,
                             onUpdateMinOutput = onUpdateMinOutput,
                         )
-                    }
-                }
-
-                // Scene Backdrop Card
-                GuSectionHeader(title = if (isZh) "场景 CG 背景图" else "Scene CG Backdrop")
-                GuCard(modifier = Modifier.fillMaxWidth()) {
-                    if (onConfigureArtModel != null) {
-                        StudioArtModelStatusRow(
-                            state = studioArtModelState,
-                            onConfigure = onConfigureArtModel,
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    if (sceneFile != null) {
-                        Image(
-                            painter = rememberAsyncImagePainter(sceneFile),
-                            contentDescription = null,
-                            contentScale = ContentScale.Crop,
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(120.dp)
-                                .clip(RoundedCornerShape(12.dp)),
-                        )
-                        Spacer(Modifier.height(10.dp))
-                    }
-                    FlowRow(
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        verticalArrangement = Arrangement.spacedBy(6.dp),
-                    ) {
-                        GuButton(
-                            onClick = onGenerateSceneCg,
-                            enabled = !isGeneratingArt,
-                            compact = true,
-                            variant = GuButtonVariant.HONEY,
-                            modifier = Modifier.heightIn(min = 34.dp),
-                        ) {
-                            Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(strings.rp.aiGenSceneCgBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        GuButton(
-                            onClick = onPickSceneImage,
-                            compact = true,
-                            variant = GuButtonVariant.SUBTLE,
-                            modifier = Modifier.heightIn(min = 34.dp),
-                        ) {
-                            Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(14.dp))
-                            Spacer(Modifier.width(4.dp))
-                            Text(strings.rp.bindSceneImageBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                        }
-                        if (!rp.state.sceneImagePath.isNullOrBlank()) {
-                            GuButton(
-                                onClick = onClearSceneImage,
-                                compact = true,
-                                variant = GuButtonVariant.SECONDARY,
-                                modifier = Modifier.heightIn(min = 34.dp),
-                            ) {
-                                Text(strings.rp.clearSceneImageBtn, color = c.danger, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                            }
-                        }
                     }
                 }
 
@@ -757,7 +669,7 @@ internal fun RpWorldAndLoreSection(
                 GuGroupedCard(modifier = Modifier.fillMaxWidth()) {
                     GuSettingsRow(
                         title = strings.rp.exportStPngBtn,
-                        subtitle = if (isZh) "含立绘封面与 V2/V3 元数据 (.png)" else "Portrait cover with V2/V3 metadata (.png)",
+                        subtitle = if (isZh) "含角色封面与 V2/V3 元数据 (.png)" else "Portrait cover with V2/V3 metadata (.png)",
                         icon = Icons.Default.Image,
                         iconTint = c.tagInk,
                         iconBg = c.tag,
@@ -1156,5 +1068,3 @@ internal fun RpLoreEditorSubpage(
         }
     }
 }
-
-// ==================== Tab 3: 舞台 (Sticky 132dp Live Preview + Controls + Collapsed Accordions) ====================

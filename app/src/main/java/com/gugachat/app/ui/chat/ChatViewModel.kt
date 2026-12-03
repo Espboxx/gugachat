@@ -31,7 +31,6 @@ import com.gugachat.app.data.local.PromptPresetEntity
 import com.gugachat.app.data.local.WorldbookEntity
 import com.gugachat.app.data.local.decodedAltGreetings
 import com.gugachat.app.data.local.decodedCast
-import com.gugachat.app.data.local.decodedExpressionSprites
 import com.gugachat.app.data.local.toDomain
 import com.gugachat.app.data.local.toEntity
 import com.gugachat.app.domain.chat.ChatAttachmentMeta
@@ -54,7 +53,6 @@ import com.gugachat.app.domain.chat.NovelInputKind
 import com.gugachat.app.domain.chat.NovelLoreEntry
 import com.gugachat.app.domain.chat.OutputLengthPolicy
 import com.gugachat.app.domain.chat.RetrievalMode
-import com.gugachat.app.domain.chat.RpCgRecord
 import com.gugachat.app.domain.chat.RpCharacter
 import com.gugachat.app.domain.chat.RpChoice
 import com.gugachat.app.domain.chat.RpConfig
@@ -101,19 +99,15 @@ data class PendingScannedPdf(
 
 data class ChatShellChromeState(
     val mode: ConversationMode = ConversationMode.chat,
-    val rpStageAccentHex: String = "",
     val hasMessages: Boolean = false,
     val pureReadingMode: Boolean = false,
     val readerPaper: String = "cream",
     val activeConvId: String? = null,
     val isNovelWorkspace: Boolean = false,
     val isRpWorkspace: Boolean = false,
-    val isTheaterImmersive: Boolean = false,
 )
 
 sealed interface PendingStudioArtRequest {
-    data class RpSceneCg(val customHint: String, val saveToGallery: Boolean) : PendingStudioArtRequest
-    data class RpCharacterSprite(val charId: String, val expressionKey: String, val customHint: String) : PendingStudioArtRequest
     data object NovelCover : PendingStudioArtRequest
 }
 
@@ -277,14 +271,12 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             val isRp = conv?.mode == ConversationMode.rp && conv.rp != null
             ChatShellChromeState(
                 mode = conv?.mode ?: ConversationMode.chat,
-                rpStageAccentHex = conv?.rp?.visualTheme?.accentHex.orEmpty(),
                 hasMessages = st.messages.isNotEmpty(),
                 pureReadingMode = st.pureReadingMode,
                 readerPaper = st.readerPaper,
                 activeConvId = conv?.id,
                 isNovelWorkspace = isNovel,
                 isRpWorkspace = isRp,
-                isTheaterImmersive = isRp && conv?.rp?.theaterMode == true,
             )
         }
         .distinctUntilChanged()
@@ -1814,34 +1806,6 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun bindRpCharacterAvatar(charId: String, uri: Uri, contentResolver: ContentResolver) =
         assetsAndMemoryDelegate.bindRpCharacterAvatar(charId, uri, contentResolver)
 
-    fun bindRpCharacterSprite(
-        charId: String,
-        expressionKey: String?,
-        uri: Uri,
-        contentResolver: ContentResolver,
-    ) = assetsAndMemoryDelegate.bindRpCharacterSprite(charId, expressionKey, uri, contentResolver)
-
-    fun clearRpCharacterSprite(charId: String, expressionKey: String?) =
-        assetsAndMemoryDelegate.clearRpCharacterSprite(charId, expressionKey)
-
-    fun bindRpSceneImage(uri: Uri, contentResolver: ContentResolver) =
-        assetsAndMemoryDelegate.bindRpSceneImage(uri, contentResolver)
-
-    fun clearRpSceneImage() = assetsAndMemoryDelegate.clearRpSceneImage()
-    fun addRpCgFromUri(title: String, caption: String, uri: Uri, contentResolver: ContentResolver) =
-        assetsAndMemoryDelegate.addRpCgFromUri(title, caption, uri, contentResolver)
-
-    fun saveCurrentSceneAsCg(title: String) = assetsAndMemoryDelegate.saveCurrentSceneAsCg(title)
-    fun applyCgAsScene(cg: RpCgRecord) = assetsAndMemoryDelegate.applyCgAsScene(cg)
-    fun deleteRpCg(cgId: String) = assetsAndMemoryDelegate.deleteRpCg(cgId)
-    fun generateRpCharacterSprite(charId: String, expressionKey: String = "neutral", customHint: String = "") =
-        assetsAndMemoryDelegate.generateRpCharacterSprite(charId, expressionKey, customHint)
-
-    fun generateRpSceneCg(customHint: String = "", saveToGallery: Boolean = true) =
-        assetsAndMemoryDelegate.generateRpSceneCg(customHint, saveToGallery)
-
-    fun toggleRpTheaterMode() = rpStudioDelegate.toggleRpTheaterMode()
-    fun setRpTheaterMode(enabled: Boolean) = rpStudioDelegate.setRpTheaterMode(enabled)
     fun setRpPlayStyle(style: RpPlayStyle) = rpStudioDelegate.setRpPlayStyle(style)
     fun continueLastAssistantMessage(instruction: String = "") =
         rpStudioDelegate.continueLastAssistantMessage(instruction)
@@ -1970,7 +1934,6 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val rp = conv.rp ?: return conv
         if (card == null) return conv
         val cardCast = card.decodedCast()
-        val cardExpr = card.decodedExpressionSprites()
         val leadCardChar = cardCast.firstOrNull { !it.isPlayer }
         var changed = false
         val enrichedCast = rp.cast.mapIndexed { idx, ch ->
@@ -1979,14 +1942,10 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 ?: cardCast.firstOrNull { it.name.equals(ch.name, ignoreCase = true) }
                 ?: if (idx == 0 || ch.id == rp.cast.firstOrNull { !it.isPlayer }?.id) leadCardChar else null
             val fallbackAvatar = fallbackSrc?.avatarPath?.takeIf { it.isNotBlank() } ?: card.avatarPath?.takeIf { it.isNotBlank() }
-            val fallbackSprite = fallbackSrc?.spritePath?.takeIf { it.isNotBlank() } ?: card.spritePath?.takeIf { it.isNotBlank() }
-            val fallbackExpr = (fallbackSrc?.expressionSprites ?: emptyMap()).ifEmpty { cardExpr }
             val nextAvatar = ch.avatarPath?.takeIf { it.isNotBlank() } ?: fallbackAvatar
-            val nextSprite = ch.spritePath?.takeIf { it.isNotBlank() } ?: fallbackSprite
-            val nextExpr = if (ch.expressionSprites.isNotEmpty()) ch.expressionSprites else fallbackExpr
-            if (nextAvatar != ch.avatarPath || nextSprite != ch.spritePath || nextExpr != ch.expressionSprites) {
+            if (nextAvatar != ch.avatarPath) {
                 changed = true
-                ch.copy(avatarPath = nextAvatar, spritePath = nextSprite, expressionSprites = nextExpr)
+                ch.copy(avatarPath = nextAvatar)
             } else {
                 ch
             }

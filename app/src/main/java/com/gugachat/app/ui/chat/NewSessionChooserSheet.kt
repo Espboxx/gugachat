@@ -117,9 +117,9 @@ fun NewSessionChooserSheet(
                     title = strings.chat.modeRpTitle,
                     description = strings.chat.modeRpDesc,
                     features = if (isZh) {
-                        listOf("橙光剧场", "酒馆角色卡", "分支与骰子")
+                        listOf("酒馆角色卡", "世界书·正则", "分支与骰子")
                     } else {
-                        listOf("VN Theater", "Tavern Cards", "Branches & Dice")
+                        listOf("Tavern Cards", "Lore & Regex", "Branches & Dice")
                     },
                     onClick = onSelectRp,
                 )
@@ -130,7 +130,7 @@ fun NewSessionChooserSheet(
                         verticalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         GuMetaText(
-                            text = if (isZh) "最近角色卡 · 一键开演" else "Recent Cards · 1-Tap Launch",
+                            text = if (isZh) "最近角色卡 · 一键开局" else "Recent Cards · 1-Tap Launch",
                             color = c.muted,
                             modifier = Modifier.padding(horizontal = 4.dp),
                         )

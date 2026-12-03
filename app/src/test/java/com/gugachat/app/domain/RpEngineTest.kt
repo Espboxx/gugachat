@@ -120,12 +120,12 @@ class RpEngineTest {
 
         // Fallback when cast has only player and chapterTitle is blank
         val minimal = RpConfig(
-            title = "无名剧场",
+            title = "无名剧本",
             playerName = "旅者",
             cast = listOf(RpCharacter(id = "p1", name = "旅者", isPlayer = true)),
             state = RpGameState(actNumber = 3, chapterTitle = ""),
         )
-        assertEquals("无名剧场/旅者/第3幕", RpEngine.replaceMacros("{{char}}/{{user}}/{{chapter}}", minimal))
+        assertEquals("无名剧本/旅者/第3幕", RpEngine.replaceMacros("{{char}}/{{user}}/{{chapter}}", minimal))
     }
 
     @Test
@@ -386,8 +386,7 @@ class RpEngineTest {
             }
         """.trimIndent()
         val decodedRp = AppJson.decodeFromString(RpConfig.serializer(), oldRpJson)
-        assertEquals(RpPlayStyle.chengguang, decodedRp.playStyle)
-        assertFalse(decodedRp.theaterMode)
+        assertEquals(RpPlayStyle.tavern, decodedRp.playStyle)
         assertEquals(1600, decodedRp.loreTokenBudget)
         assertTrue(decodedRp.autoDiceSkillBonus)
         assertTrue(decodedRp.cast.first().inScene)
@@ -417,47 +416,56 @@ class RpEngineTest {
     @Test
     fun rpPresets_containsEightEnrichedPresetsWithFlagships() {
         assertEquals(8, RpPresets.ALL.size)
+        for (preset in RpPresets.ALL) {
+            assertTrue(
+                "Preset ${preset.id} must use tavern or trpg playStyle",
+                preset.config.playStyle in setOf(RpPlayStyle.tavern, RpPlayStyle.trpg),
+            )
+            assertFalse("Preset ${preset.id} name must not contain 橙光", preset.name.contains("橙光"))
+            assertFalse("Preset ${preset.id} description must not contain 橙光", preset.description.contains("橙光"))
+        }
+
         val palace = RpPresets.findById("palace_intrigue")
-        assertEquals(RpPlayStyle.chengguang, palace.config.playStyle)
-        assertTrue(palace.config.theaterMode)
+        assertEquals(RpPlayStyle.tavern, palace.config.playStyle)
         assertEquals(3, palace.config.alternateGreetings.size)
         assertTrue(palace.starterLore.size >= 3)
         assertTrue(palace.config.pendingChoices.any { it.requiresStat == "城府" })
+        assertTrue(palace.config.visualTheme.showCustomStatusWidget)
+        assertTrue(palace.config.visualTheme.customStatusHtml.contains("pal-hud"))
+        assertEquals("#C84B5B", palace.config.visualTheme.accentHex)
+        assertTrue(palace.config.visualTheme.useSerif)
 
         val tavern = RpPresets.findById("modern_tavern")
         assertEquals(RpPlayStyle.tavern, tavern.config.playStyle)
-        assertFalse(tavern.config.theaterMode)
         assertEquals(3, tavern.config.alternateGreetings.size)
         assertTrue(tavern.config.greeting.contains("{{char}}"))
         assertTrue(tavern.config.mesExample.isNotBlank())
         assertTrue(tavern.config.postHistoryInstructions.isNotBlank())
         assertTrue(tavern.starterLore.size >= 3)
-        assertEquals("classic_vn", palace.config.visualTheme.dialogStyle)
-        assertTrue(palace.config.visualTheme.showCustomStatusWidget)
-        assertTrue(palace.config.visualTheme.customStatusHtml.contains("pal-hud"))
-        assertEquals("left", palace.config.cast.first { it.id == "npc_xiao" }.stageSlot)
-        assertEquals("right", palace.config.cast.first { it.id == "npc_shen" }.stageSlot)
-        val fantasy = RpPresets.findById("fantasy_rpg")
-        assertEquals("right", fantasy.config.cast.first { it.id == "npc_lyra" }.stageSlot)
-        assertEquals("left", fantasy.config.cast.first { it.id == "npc_garrick" }.stageSlot)
-        assertTrue(palace.config.cast.all { it.appearancePrompt.isNotBlank() })
         assertEquals(2, tavern.config.regexScripts.size)
-        assertEquals("cyber", RpPresets.findById("cyberpunk_noir").config.visualTheme.dialogStyle)
-        assertEquals("#F472B6", RpPresets.findById("modern_romance").config.visualTheme.accentHex)
+
+        assertEquals(RpPlayStyle.tavern, RpPresets.findById("wuxia").config.playStyle)
+        val romance = RpPresets.findById("modern_romance")
+        assertEquals(RpPlayStyle.tavern, romance.config.playStyle)
+        assertEquals("#F472B6", romance.config.visualTheme.accentHex)
     }
 
     @Test
-    fun rpPresets_allBuiltInNpcsHaveExistingBundledSpriteAssets() {
+    fun rpPresets_allBuiltInNpcsHaveExistingBundledAvatarAssets() {
         val assetsDir = listOf(java.io.File("src/main/assets"), java.io.File("app/src/main/assets"))
             .firstOrNull { it.isDirectory }
         assertNotNull("Expected app/src/main/assets directory to exist", assetsDir)
 
         var npcCount = 0
         for (preset in RpPresets.ALL) {
-            val primary = preset.primarySpritePath
-            assertNotNull("Preset ${preset.id} must define primarySpritePath", primary)
             assertTrue(
-                "Preset ${preset.id} primarySpritePath must be bundled asset URI",
+                "Preset ${preset.id} playStyle must be tavern or trpg",
+                preset.config.playStyle in setOf(RpPlayStyle.tavern, RpPlayStyle.trpg),
+            )
+            val primary = preset.primaryAvatarPath
+            assertNotNull("Preset ${preset.id} must define primaryAvatarPath", primary)
+            assertTrue(
+                "Preset ${preset.id} primaryAvatarPath must be bundled asset URI",
                 com.gugachat.app.core.storage.LocalMediaPathResolver.isAssetUri(primary),
             )
             val npcs = preset.config.cast.filter { !it.isPlayer }
@@ -468,126 +476,18 @@ class RpEngineTest {
                     "NPC ${npc.id} avatarPath should be android_asset URI",
                     com.gugachat.app.core.storage.LocalMediaPathResolver.isAssetUri(npc.avatarPath),
                 )
-                assertTrue(
-                    "NPC ${npc.id} spritePath should be android_asset URI",
-                    com.gugachat.app.core.storage.LocalMediaPathResolver.isAssetUri(npc.spritePath),
-                )
-                val rel = com.gugachat.app.core.storage.LocalMediaPathResolver.extractAssetPath(npc.spritePath)
+                val rel = com.gugachat.app.core.storage.LocalMediaPathResolver.extractAssetPath(npc.avatarPath)
                 assertNotNull("NPC ${npc.id} should have valid asset relative path", rel)
                 val file = java.io.File(assetsDir!!, rel!!)
-                assertTrue("Expected bundled sprite file to exist: ${file.path}", file.isFile && file.length() > 1024L)
+                assertTrue("Expected bundled avatar file to exist: ${file.path}", file.isFile && file.length() > 1024L)
             }
         }
         assertEquals(10, npcCount)
     }
 
     @Test
-    fun resolveExpressionKey_mapsBilingualMoodsAccurately() {
-        assertEquals(8, RpEngine.STANDARD_EXPRESSIONS.size)
-        assertEquals("neutral", RpEngine.resolveExpressionKey(null))
-        assertEquals("neutral", RpEngine.resolveExpressionKey("淡漠审视"))
-        assertEquals("neutral", RpEngine.resolveExpressionKey("平静"))
-        assertEquals("happy", RpEngine.resolveExpressionKey("开心"))
-        assertEquals("happy", RpEngine.resolveExpressionKey("跃跃欲试"))
-        assertEquals("happy", RpEngine.resolveExpressionKey("轻松惬意"))
-        assertEquals("shy", RpEngine.resolveExpressionKey("耳尖脸红害羞"))
-        assertEquals("shy", RpEngine.resolveExpressionKey("心动"))
-        assertEquals("angry", RpEngine.resolveExpressionKey("生气"))
-        assertEquals("angry", RpEngine.resolveExpressionKey("冷笑戒备"))
-        assertEquals("angry", RpEngine.resolveExpressionKey("居高临下"))
-        assertEquals("sad", RpEngine.resolveExpressionKey("愧疚失落"))
-        assertEquals("surprised", RpEngine.resolveExpressionKey("震惊错愕"))
-        assertEquals("smirk", RpEngine.resolveExpressionKey("似笑非笑"))
-        assertEquals("smirk", RpEngine.resolveExpressionKey("腹黑玩味"))
-        assertEquals("dark", RpEngine.resolveExpressionKey("黑化阴鸷"))
-        assertEquals("dark", RpEngine.resolveExpressionKey("杀意疯狂"))
-        assertEquals("shy", RpEngine.resolveExpressionKey("blushing shyly"))
-        assertEquals("neutral", RpEngine.resolveExpressionKey("unknown mood text"))
-    }
-
-    @Test
-    fun resolveCharacterSpritePath_followsExpressionNeutralSpriteAvatarFallbackCascade() {
-        val fullChar = RpCharacter(
-            id = "c1",
-            name = "萧景珩",
-            mood = "害羞",
-            avatarPath = "/tmp/avatar.png",
-            spritePath = "/tmp/base_sprite.png",
-            expressionSprites = mapOf(
-                "neutral" to "/tmp/neutral.png",
-                "shy" to "/tmp/shy.png",
-                "angry" to "   ",
-                "battle_ready" to "/tmp/battle.png",
-            ),
-        )
-        // Exact mapped expression
-        assertEquals("/tmp/shy.png", RpEngine.resolveCharacterSpritePath(fullChar))
-        // Direct custom expression key override
-        assertEquals("/tmp/battle.png", RpEngine.resolveCharacterSpritePath(fullChar, overrideMood = "battle_ready"))
-        // Blank mapped expression falls back to neutral expression sprite
-        assertEquals("/tmp/neutral.png", RpEngine.resolveCharacterSpritePath(fullChar, overrideMood = "生气"))
-        // Without neutral expression sprite, falls back to spritePath
-        val noExpr = fullChar.copy(expressionSprites = emptyMap())
-        assertEquals("/tmp/base_sprite.png", RpEngine.resolveCharacterSpritePath(noExpr))
-        // Without spritePath, falls back to avatarPath
-        val avatarOnly = noExpr.copy(spritePath = " ")
-        assertEquals("/tmp/avatar.png", RpEngine.resolveCharacterSpritePath(avatarOnly))
-        // All blank -> null
-        assertNull(RpEngine.resolveCharacterSpritePath(avatarOnly.copy(avatarPath = "")))
-    }
-
-    @Test
-    fun resolveStageCharacters_assignsSlotsHonoringExplicitSlotsAndActiveSpeaker() {
-        val player = RpCharacter(id = "p", name = "云疏月", isPlayer = true, inScene = true)
-        val c1 = RpCharacter(id = "n1", name = "萧景珩", inScene = true, stageSlot = "auto")
-        val c2 = RpCharacter(id = "n2", name = "沈清欢", inScene = true, stageSlot = "right")
-        val c3 = RpCharacter(id = "n3", name = "太医", inScene = true, stageSlot = "auto")
-        val c4 = RpCharacter(id = "n4", name = "密探", inScene = true, stageSlot = "auto")
-        val absent = RpCharacter(id = "n5", name = "离场者", inScene = false, stageSlot = "left")
-
-        // Single auto NPC gets center
-        val single = RpEngine.resolveStageCharacters(listOf(player, c1, absent), activeSpeakerName = null)
-        assertEquals(listOf("center" to c1), single)
-
-        // Two NPCs where one has explicit "right", other is auto -> balanced left & right
-        val duo = RpEngine.resolveStageCharacters(listOf(player, c1, c2), activeSpeakerName = "萧景珩")
-        assertEquals(listOf("left" to c1, "right" to c2), duo)
-
-        // Two auto NPCs with active speaker -> balanced left & right without center overlap
-        val duoAuto = RpEngine.resolveStageCharacters(listOf(player, c1, c3), activeSpeakerName = "太医")
-        assertEquals(listOf("left" to c1, "right" to c3), duoAuto)
-
-        // Four in-scene NPCs -> capped at 3, activeSpeaker c4 MUST be included and placed prominently in center
-        val quad = RpEngine.resolveStageCharacters(listOf(player, c1, c2, c3, c4), activeSpeakerName = "密探")
-        assertEquals(3, quad.size)
-        assertEquals("center", quad.first { it.second.id == "n4" }.first)
-        assertEquals("right", quad.first { it.second.id == "n2" }.first)
-    }
-
-    @Test
-    fun buildPortraitAndSceneImagePrompts_andCastUpdateExpressionSlotParsing() {
+    fun parseRpTurnResponse_mapsExpressionToMoodAndIgnoresLegacyStageSlot() {
         val palace = RpPresets.findById("palace_intrigue").config
-        val xiao = palace.cast.first { it.id == "npc_xiao" }
-
-        val portraitPrompt = RpEngine.buildPortraitImagePrompt(
-            rp = palace,
-            character = xiao,
-            expressionKey = "smirk",
-            customHint = "holding jade flute",
-        )
-        assertTrue(portraitPrompt.contains("gufeng", ignoreCase = true))
-        assertTrue(portraitPrompt.contains("dragon-embroidered"))
-        assertTrue(portraitPrompt.contains("smirk", ignoreCase = true))
-        assertTrue(portraitPrompt.contains("holding jade flute"))
-
-        val cyber = RpPresets.findById("cyberpunk_noir").config
-        val scenePrompt = RpEngine.buildSceneImagePrompt(cyber, customHint = "rain reflections on wet asphalt")
-        assertTrue(scenePrompt.contains("cyberpunk", ignoreCase = true))
-        assertTrue(scenePrompt.contains("九龙城下层"))
-        assertTrue(scenePrompt.contains("酸雨倾盆"))
-        assertTrue(scenePrompt.contains("rain reflections on wet asphalt"))
-
-        // Parse castUpdates with expression & stageSlot
         val raw = """
             她轻轻抿唇。
             <rp_state>{"castUpdates":[{"name":"沈清欢","expression":"shy","stageSlot":"left"}]}</rp_state>
@@ -595,18 +495,152 @@ class RpEngineTest {
         val parsed = RpEngine.parseRpTurnResponse(raw, palace.state, palace.cast, "rp-p", turnSeq = 4)
         val shen = parsed.updatedCast.first { it.id == "npc_shen" }
         assertEquals("shy", shen.mood)
-        assertEquals("left", shen.stageSlot)
+    }
 
-        // Legacy JSON still deserializes cleanly with all RP 3.0 defaults
-        val legacyJson = """{"title":"旧版","cast":[{"id":"a","name":"甲"}],"state":{"scene":"客栈"}}"""
-        val decoded = AppJson.decodeFromString(RpConfig.serializer(), legacyJson)
-        assertTrue(decoded.enableHtmlCards)
-        assertTrue(decoded.regexScripts.isEmpty())
-        assertEquals("glass", decoded.visualTheme.dialogStyle)
-        assertEquals("stage", decoded.visualTheme.spriteLayout)
-        assertEquals("auto", decoded.cast.first().stageSlot)
-        assertTrue(decoded.cast.first().expressionSprites.isEmpty())
-        assertTrue(decoded.state.unlockedCgs.isEmpty())
-        assertNull(decoded.state.activeCgId)
+    @Test
+    fun legacyChengguangTheaterJson_deserializesCleanlyToTavernAcrossBothCodecs() {
+        val legacyConversationJson = """
+            {
+              "id": "conv-legacy-cg",
+              "title": "深宫旧梦",
+              "mode": "rp",
+              "createdAt": 1000,
+              "updatedAt": 2000,
+              "rp": {
+                "title": "深宫旧梦",
+                "playerName": "云疏月",
+                "playStyle": "chengguang",
+                "theaterMode": true,
+                "enableHtmlCards": true,
+                "visualTheme": {
+                  "dialogStyle": "classic_vn",
+                  "dialogOpacity": 0.9,
+                  "backdropDim": 0.45,
+                  "fontSizeSp": 16.5,
+                  "useSerif": true,
+                  "accentHex": "#C84B5B",
+                  "spriteLayout": "stage",
+                  "spriteHeightRatio": 0.5,
+                  "showNameplate": true,
+                  "showTurnDeltas": false,
+                  "showCustomStatusWidget": true,
+                  "customStatusHtml": "<div>HUD</div>",
+                  "customCss": ".hud{color:gold;}"
+                },
+                "cast": [
+                  {
+                    "id": "npc_xiao",
+                    "name": "萧景珩",
+                    "affinity": 42,
+                    "mood": "柔和",
+                    "avatarPath": "file:///android_asset/rp_sprites/npc_xiao.webp",
+                    "spritePath": "rp_media/xiao_sprite.png",
+                    "expressionSprites": {"shy": "rp_media/xiao_shy.png"},
+                    "stageSlot": "left",
+                    "spriteScale": 1.2,
+                    "spriteOffsetY": -16.0,
+                    "appearancePrompt": "gufeng emperor portrait"
+                  }
+                ],
+                "state": {
+                  "scene": "澄心亭",
+                  "hp": 95,
+                  "gold": 180,
+                  "sceneImagePath": "rp_media/palace_bg.png",
+                  "unlockedCgs": [
+                    {"id": "cg1", "title": "月下初遇", "imagePath": "rp_media/cg1.png"}
+                  ],
+                  "activeCgId": "cg1"
+                },
+                "regexScripts": [
+                  {"id": "rx1", "name": "Keep Regex", "findRegex": "foo", "replaceString": "bar"}
+                ]
+              }
+            }
+        """.trimIndent()
+        val legacyVariantJson = """
+            {
+              "id": "var-legacy",
+              "content": "旧剧场存档回复",
+              "createdAt": 1500,
+              "rpStateSnapshot": {
+                "scene": "御花园",
+                "hp": 88,
+                "sceneImagePath": "rp_media/garden.png",
+                "unlockedCgs": [{"id": "cg2", "title": "梅林", "imagePath": "rp_media/cg2.png"}],
+                "activeCgId": "cg2"
+              },
+              "rpCastSnapshot": [
+                {
+                  "id": "npc_xiao",
+                  "name": "萧景珩",
+                  "avatarPath": "rp_media/xiao_avatar.png",
+                  "spritePath": "rp_media/xiao_sprite.png",
+                  "expressionSprites": {"happy": "rp_media/xiao_happy.png"},
+                  "stageSlot": "center",
+                  "spriteScale": 1.1,
+                  "spriteOffsetY": 8.0,
+                  "appearancePrompt": "portrait"
+                }
+              ],
+              "rpSpeakerName": "萧景珩"
+            }
+        """.trimIndent()
+
+        // Verify with BOTH CoreAppJson (coerceInputValues=true) AND plain Json { ignoreUnknownKeys = true }
+        val plainIgnoreUnknownJson = kotlinx.serialization.json.Json { ignoreUnknownKeys = true }
+        for (codec in listOf(AppJson, plainIgnoreUnknownJson)) {
+            val conv = codec.decodeFromString(ChatConversation.serializer(), legacyConversationJson)
+            assertEquals(ConversationMode.rp, conv.mode)
+            val rp = conv.rp
+            assertNotNull(rp)
+            rp!!
+            assertEquals("深宫旧梦", rp.title)
+            assertEquals("云疏月", rp.playerName)
+            assertEquals(RpPlayStyle.tavern, rp.playStyle)
+            assertTrue(rp.enableHtmlCards)
+            assertEquals(1, rp.regexScripts.size)
+            assertEquals("rx1", rp.regexScripts.first().id)
+
+            assertEquals("#C84B5B", rp.visualTheme.accentHex)
+            assertEquals(16.5f, rp.visualTheme.fontSizeSp, 0.001f)
+            assertTrue(rp.visualTheme.useSerif)
+            assertFalse(rp.visualTheme.showTurnDeltas)
+            assertTrue(rp.visualTheme.showCustomStatusWidget)
+            assertEquals("<div>HUD</div>", rp.visualTheme.customStatusHtml)
+            assertEquals(".hud{color:gold;}", rp.visualTheme.customCss)
+
+            assertEquals(1, rp.cast.size)
+            val npc = rp.cast.first()
+            assertEquals("萧景珩", npc.name)
+            assertEquals(42, npc.affinity)
+            assertEquals("file:///android_asset/rp_sprites/npc_xiao.webp", npc.avatarPath)
+
+            assertEquals("澄心亭", rp.state.scene)
+            assertEquals(95, rp.state.hp)
+            assertEquals(180, rp.state.gold)
+
+            val variant = codec.decodeFromString(MessageVariant.serializer(), legacyVariantJson)
+            assertEquals("旧剧场存档回复", variant.content)
+            assertEquals("御花园", variant.rpStateSnapshot?.scene)
+            assertEquals(88, variant.rpStateSnapshot?.hp)
+            assertEquals("rp_media/xiao_avatar.png", variant.rpCastSnapshot?.single()?.avatarPath)
+            assertEquals("萧景珩", variant.rpSpeakerName)
+
+            // Also verify RpPlayStyleSerializer maps unknown strings -> tavern and "trpg" -> trpg
+            assertEquals(RpPlayStyle.tavern, codec.decodeFromString(RpPlayStyle.serializer(), "\"chengguang\""))
+            assertEquals(RpPlayStyle.tavern, codec.decodeFromString(RpPlayStyle.serializer(), "\"legacy_vn_mode\""))
+            assertEquals(RpPlayStyle.trpg, codec.decodeFromString(RpPlayStyle.serializer(), "\"trpg\""))
+        }
+
+        // Minimal legacy JSON defaults cleanly without removed VN fields
+        val minimalLegacyJson = """{"title":"旧版","cast":[{"id":"a","name":"甲"}],"state":{"scene":"客栈"}}"""
+        val minimalDecoded = AppJson.decodeFromString(RpConfig.serializer(), minimalLegacyJson)
+        assertEquals(RpPlayStyle.tavern, minimalDecoded.playStyle)
+        assertTrue(minimalDecoded.enableHtmlCards)
+        assertTrue(minimalDecoded.regexScripts.isEmpty())
+        assertEquals("#D9A441", minimalDecoded.visualTheme.accentHex)
+        assertEquals(15f, minimalDecoded.visualTheme.fontSizeSp, 0.001f)
+        assertTrue(minimalDecoded.visualTheme.showCustomStatusWidget)
     }
 }

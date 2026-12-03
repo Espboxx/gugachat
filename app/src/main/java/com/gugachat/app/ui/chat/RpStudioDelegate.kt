@@ -29,7 +29,7 @@ import kotlinx.coroutines.withContext
 import java.util.UUID
 
 /**
- * Encapsulates RP Studio & Theater gameplay actions: campaign launch, theater/play-style
+ * Encapsulates RP Studio gameplay actions: campaign launch, play-style
  * configuration, continue/impersonate/choices/dice, regex & status widgets, frontend action
  * bridge, NPC roster CRUD, and save-slot rewind/branching.
  */
@@ -81,14 +81,6 @@ internal class RpStudioDelegate(private val host: ChatViewModelHost) {
             host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
             host.activeConvIdFlow.value = convId
         }
-    }
-
-    fun toggleRpTheaterMode() {
-        updateRpConfig { it.copy(theaterMode = !it.theaterMode) }
-    }
-
-    fun setRpTheaterMode(enabled: Boolean) {
-        updateRpConfig { it.copy(theaterMode = enabled) }
     }
 
     fun setRpPlayStyle(style: RpPlayStyle) {

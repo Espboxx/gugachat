@@ -32,16 +32,17 @@ import com.gugachat.app.data.local.UserMemoryDao
 import com.gugachat.app.data.local.UserMemoryEntity
 import com.gugachat.app.data.local.WorldbookEntity
 import com.gugachat.app.data.local.WorldbookEntryEntity
+import com.gugachat.app.data.local.toDomain
 import com.gugachat.app.domain.chat.ChatConversation
 import com.gugachat.app.domain.chat.ChatMessage
 import com.gugachat.app.domain.chat.ConversationMode
 import com.gugachat.app.domain.chat.MemoryCategory
 import com.gugachat.app.domain.chat.MessageVariant
 import com.gugachat.app.domain.chat.NovelConfig
-import com.gugachat.app.domain.chat.RpCgRecord
 import com.gugachat.app.domain.chat.RpCharacter
 import com.gugachat.app.domain.chat.RpConfig
 import com.gugachat.app.domain.chat.RpGameState
+import com.gugachat.app.domain.chat.RpPlayStyle
 import com.gugachat.app.domain.chat.UserMemory
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -215,17 +216,16 @@ class BackupAndWebDavSyncTest {
         val directDir = File(srcFilesDir, "direct_images").apply { mkdirs() }
 
         val avatarBytes = "PNG_AVATAR_BYTES_0123456789".toByteArray()
-        val spriteBytes = "PNG_SPRITE_BYTES_ABCDEFGHIJ".toByteArray()
-        val sharedCgBytes = "SHARED_CG_AND_SCENE_BYTES".toByteArray()
+        val castAvatarBytes = "PNG_CAST_AVATAR_BYTES_ABCDEFGHIJ".toByteArray()
+        val sharedDupBytes = "SHARED_DUP_AVATAR_AND_COVER_BYTES".toByteArray()
         val attachBytes = "JPEG_ATTACHMENT_DATA".toByteArray()
         val attachTextBytes = "Extracted PDF text content".toByteArray()
         val directGenBytes = "DIRECT_GEN_IMAGE_BYTES".toByteArray()
 
         val avatarFile = File(rpMediaDir, "card_avatar.png").apply { writeBytes(avatarBytes) }
-        val spriteFile = File(rpMediaDir, "card_sprite.png").apply { writeBytes(spriteBytes) }
-        val sceneFile = File(rpMediaDir, "scene_bg.png").apply { writeBytes(sharedCgBytes) }
-        val cgDupFile = File(rpMediaDir, "cg_copy.png").apply { writeBytes(sharedCgBytes) } // duplicate content for blob dedupe
-        val coverFile = File(rpMediaDir, "novel_cover.jpg").apply { writeBytes("NOVEL_COVER".toByteArray()) }
+        val castAvatarFile = File(rpMediaDir, "cast_bob.png").apply { writeBytes(castAvatarBytes) }
+        val dupNpcAvatarFile = File(rpMediaDir, "npc_dup_avatar.png").apply { writeBytes(sharedDupBytes) }
+        val coverFile = File(rpMediaDir, "novel_cover.jpg").apply { writeBytes(sharedDupBytes) } // duplicate content for blob dedupe
         val attImgFile = File(attachDir, "att_1.jpg").apply { writeBytes(attachBytes) }
         val attTxtFile = File(attachDir, "att_2.txt").apply { writeBytes(attachTextBytes) }
         File(directDir, "gen_1_0.png").apply { writeBytes(directGenBytes) }
@@ -263,17 +263,20 @@ class BackupAndWebDavSyncTest {
                 id = "card-1",
                 name = "Alice",
                 avatarPath = avatarFile.absolutePath,
-                spritePath = "/data/user/0/com.gugachat.app/files/rp_media/card_sprite.png",
-                expressionSpritesJson = AppJson.encodeToString(
-                    kotlinx.serialization.builtins.MapSerializer(
-                        kotlinx.serialization.serializer<String>(),
-                        kotlinx.serialization.serializer<String>(),
-                    ),
-                    mapOf("happy" to spriteFile.absolutePath, "remote" to "https://cdn.example.com/e.png"),
-                ),
                 castJson = AppJson.encodeToString(
                     ListSerializer(RpCharacter.serializer()),
-                    listOf(RpCharacter(id = "npc1", name = "Bob", avatarPath = avatarFile.absolutePath)),
+                    listOf(
+                        RpCharacter(
+                            id = "npc1",
+                            name = "Bob",
+                            avatarPath = "/data/user/0/com.gugachat.app/files/rp_media/cast_bob.png",
+                        ),
+                        RpCharacter(
+                            id = "npc2",
+                            name = "Carol",
+                            avatarPath = "https://cdn.example.com/e.png",
+                        ),
+                    ),
                 ),
                 primaryWorldbookId = "wb-1",
                 updatedAt = 100L,
@@ -293,11 +296,11 @@ class BackupAndWebDavSyncTest {
 
         val rpCfg = RpConfig(
             title = "Tavern",
-            cast = listOf(RpCharacter(id = "c1", name = "Alice", avatarPath = avatarFile.absolutePath, spritePath = spriteFile.absolutePath)),
-            state = RpGameState(
-                sceneImagePath = sceneFile.absolutePath,
-                unlockedCgs = listOf(RpCgRecord(id = "cg1", title = "CG 1", imagePath = cgDupFile.absolutePath)),
+            cast = listOf(
+                RpCharacter(id = "c1", name = "Alice", avatarPath = avatarFile.absolutePath),
+                RpCharacter(id = "c2", name = "Guide", avatarPath = dupNpcAvatarFile.absolutePath),
             ),
+            state = RpGameState(scene = "Moonlit Tavern"),
         )
         val novelCfg = NovelConfig(title = "Chronicle", coverImagePath = coverFile.absolutePath)
         srcDb.chatDao.upsertConversation(
@@ -360,7 +363,8 @@ class BackupAndWebDavSyncTest {
                                 id = "v1",
                                 content = "Partial...",
                                 createdAt = 20L,
-                                rpStateSnapshot = RpGameState(sceneImagePath = sceneFile.absolutePath),
+                                rpStateSnapshot = RpGameState(scene = "Moonlit Tavern"),
+                                rpCastSnapshot = listOf(RpCharacter(id = "c1", name = "Alice", avatarPath = castAvatarFile.absolutePath)),
                             ),
                         ),
                     ),
@@ -447,15 +451,16 @@ class BackupAndWebDavSyncTest {
         assertFalse("Absolute srcFilesDir leaked into NDJSON!", cardNdjson.contains(srcFilesDir.absolutePath))
         assertFalse("Legacy /data/user/0 prefix leaked into NDJSON!", cardNdjson.contains("/data/user/0/"))
         assertTrue(cardNdjson.contains("rp_media/card_avatar.png"))
-        assertTrue(cardNdjson.contains("rp_media/card_sprite.png"))
+        assertTrue(cardNdjson.contains("rp_media/cast_bob.png"))
         assertTrue(cardNdjson.contains("https://cdn.example.com/e.png"))
 
         val msgNdjson = zipContents["tables/messages.ndjson"]!!.toString(StandardCharsets.UTF_8)
         assertFalse("streaming status must be normalized to aborted", msgNdjson.contains("\"status\":\"streaming\""))
         assertTrue(msgNdjson.contains("\"status\":\"aborted\""))
+        assertTrue(msgNdjson.contains("rp_media/cast_bob.png"))
 
-        // Verify blob deduplication: scene_bg.png & cg_copy.png share 1 blob in blobs/<sha256>
-        val sharedSha = SyncCryptoCodec.sha256Hex(sharedCgBytes)
+        // Verify blob deduplication: npc_dup_avatar.png & novel_cover.jpg share 1 blob in blobs/<sha256>
+        val sharedSha = SyncCryptoCodec.sha256Hex(sharedDupBytes)
         assertEquals(2, noPassManifest.mediaIndex.count { it.sha256 == sharedSha })
         assertEquals(1, zipContents.keys.count { it == "blobs/$sharedSha" })
 
@@ -513,9 +518,9 @@ class BackupAndWebDavSyncTest {
 
         // Verify restored files exist in destFilesDir and match byte-for-byte
         assertArrayEquals(avatarBytes, File(destFilesDir, "rp_media/card_avatar.png").readBytes())
-        assertArrayEquals(spriteBytes, File(destFilesDir, "rp_media/card_sprite.png").readBytes())
-        assertArrayEquals(sharedCgBytes, File(destFilesDir, "rp_media/scene_bg.png").readBytes())
-        assertArrayEquals(sharedCgBytes, File(destFilesDir, "rp_media/cg_copy.png").readBytes())
+        assertArrayEquals(castAvatarBytes, File(destFilesDir, "rp_media/cast_bob.png").readBytes())
+        assertArrayEquals(sharedDupBytes, File(destFilesDir, "rp_media/npc_dup_avatar.png").readBytes())
+        assertArrayEquals(sharedDupBytes, File(destFilesDir, "rp_media/novel_cover.jpg").readBytes())
         assertArrayEquals(attachBytes, File(destFilesDir, "chat_attachments/att_1.jpg").readBytes())
         assertArrayEquals(attachTextBytes, File(destFilesDir, "chat_attachments/att_2.txt").readBytes())
         assertArrayEquals(directGenBytes, File(destFilesDir, "direct_images/gen_1_0.png").readBytes())
@@ -523,7 +528,9 @@ class BackupAndWebDavSyncTest {
         // Verify DB records point to destFilesDir and normalized status
         val restoredCard = destDb.assetDao.getCharacterCardById("card-1")!!
         assertEquals(File(destFilesDir, "rp_media/card_avatar.png").path, restoredCard.avatarPath)
-        assertEquals(File(destFilesDir, "rp_media/card_sprite.png").path, restoredCard.spritePath)
+        val restoredCast = AppJson.decodeFromString(ListSerializer(RpCharacter.serializer()), restoredCard.castJson)
+        assertEquals(File(destFilesDir, "rp_media/cast_bob.png").path, restoredCast.first { it.id == "npc1" }.avatarPath)
+        assertEquals("https://cdn.example.com/e.png", restoredCast.first { it.id == "npc2" }.avatarPath)
         val restoredMsgs = destDb.chatDao.getMessagesForConversation("conv-1")
         assertEquals(2, restoredMsgs.size)
         assertEquals("aborted", restoredMsgs.first { it.id == "m-2" }.status)
@@ -960,7 +967,7 @@ class BackupAndWebDavSyncTest {
         val devAMedia = File(devAFiles, "rp_media").apply { mkdirs() }
         val devADirect = File(devAFiles, "direct_images").apply { mkdirs() }
         val blob1File = File(devAMedia, "hero_a.png").apply { writeBytes("HERO_A_IMAGE_CONTENT".toByteArray()) }
-        val blob2File = File(devAMedia, "scene_a.png").apply { writeBytes("SCENE_A_IMAGE_CONTENT".toByteArray()) }
+        val blob2File = File(devAMedia, "companion_a.png").apply { writeBytes("COMPANION_A_IMAGE_CONTENT".toByteArray()) }
         // Direct image present on disk, but syncDirectImages defaults to false!
         File(devADirect, "gen_ignored_0.png").apply { writeBytes("DIRECT_IMG_IGNORED".toByteArray()) }
         File(devADirect, "generations.json").writeText(
@@ -980,7 +987,16 @@ class BackupAndWebDavSyncTest {
         )
 
         devADb.assetDao.upsertCharacterCard(
-            CharacterCardEntity(id = "card-a", name = "Hero A", avatarPath = blob1File.absolutePath, spritePath = blob2File.absolutePath, updatedAt = 100L),
+            CharacterCardEntity(
+                id = "card-a",
+                name = "Hero A",
+                avatarPath = blob1File.absolutePath,
+                castJson = AppJson.encodeToString(
+                    ListSerializer(RpCharacter.serializer()),
+                    listOf(RpCharacter(id = "npc-a2", name = "Companion A", avatarPath = blob2File.absolutePath)),
+                ),
+                updatedAt = 100L,
+            ),
         )
         devADb.chatDao.upsertConversation(testConvEntity("conv-a", "Dev A Story", updatedAt = 1000L))
         devADb.chatDao.upsertMessages(listOf(testMsgEntity("ma-1", "conv-a", seq = 1, content = "Hello from A")))
@@ -1068,6 +1084,220 @@ class BackupAndWebDavSyncTest {
         assertTrue(syncA.remotePulled)
         assertEquals("From B", devADb.chatDao.getMessagesForConversation("conv-b").single().content)
         assertTrue("Second converged sync should skip redundant snapshot upload", syncA.backupResult!!.skippedNoChanges)
+    }
+
+    @Test
+    fun backupArchiveEngine_restoresLegacyChengguangBackupJsonAndV2ArchiveCleanly() = runBlocking {
+        val legacyRpJson = """
+            {
+              "title": "旧版橙光深宫",
+              "worldview": "永安三年后宫",
+              "playerName": "云疏月",
+              "playStyle": "chengguang",
+              "theaterMode": true,
+              "visualTheme": {
+                "dialogStyle": "classic_vn",
+                "dialogOpacity": 0.9,
+                "backdropDim": 0.4,
+                "fontSizeSp": 16.0,
+                "useSerif": true,
+                "accentHex": "#C84B5B",
+                "spriteLayout": "stage",
+                "spriteHeightRatio": 0.45,
+                "showNameplate": true,
+                "showTurnDeltas": true,
+                "showCustomStatusWidget": true,
+                "customStatusHtml": "<div>HUD</div>",
+                "customCss": ""
+              },
+              "cast": [
+                {
+                  "id": "npc_xiao",
+                  "name": "萧景珩",
+                  "affinity": 30,
+                  "avatarPath": "rp_media/xiao_avatar.png",
+                  "spritePath": "rp_media/xiao_sprite.png",
+                  "expressionSprites": {"shy": "rp_media/xiao_shy.png"},
+                  "stageSlot": "left",
+                  "spriteScale": 1.1,
+                  "spriteOffsetY": -10.0,
+                  "appearancePrompt": "gufeng portrait"
+                }
+              ],
+              "state": {
+                "scene": "澄心亭",
+                "hp": 92,
+                "gold": 150,
+                "sceneImagePath": "rp_media/palace_bg.png",
+                "unlockedCgs": [{"id": "cg1", "title": "初遇", "imagePath": "rp_media/cg1.png"}],
+                "activeCgId": "cg1"
+              }
+            }
+        """.trimIndent()
+
+        // 1) Legacy v1 GuGuChatBackupPayload JSON with Chengguang/theater/sprite/CG fields
+        val legacyV1Json = """
+            {
+              "version": 1,
+              "exportedAt": 123456,
+              "conversations": [
+                {
+                  "id": "v1-cg-conv",
+                  "title": "旧版橙光深宫",
+                  "mode": "rp",
+                  "rp": $legacyRpJson,
+                  "createdAt": 100,
+                  "updatedAt": 200
+                }
+              ],
+              "messages": [
+                {
+                  "id": "v1-cg-msg",
+                  "conversationId": "v1-cg-conv",
+                  "role": "assistant",
+                  "content": "秋月微寒。",
+                  "createdAt": 150,
+                  "seq": 1,
+                  "variants": [
+                    {
+                      "id": "v1-var",
+                      "content": "秋月微寒。",
+                      "createdAt": 150,
+                      "rpStateSnapshot": {
+                        "scene": "澄心亭",
+                        "sceneImagePath": "rp_media/palace_bg.png",
+                        "unlockedCgs": [{"id": "cg1", "title": "初遇", "imagePath": "rp_media/cg1.png"}],
+                        "activeCgId": "cg1"
+                      },
+                      "rpCastSnapshot": [
+                        {
+                          "id": "npc_xiao",
+                          "name": "萧景珩",
+                          "avatarPath": "rp_media/xiao_avatar.png",
+                          "spritePath": "rp_media/xiao_sprite.png",
+                          "expressionSprites": {"happy": "rp_media/xiao_happy.png"},
+                          "stageSlot": "center"
+                        }
+                      ],
+                      "rpSpeakerName": "萧景珩"
+                    }
+                  ]
+                }
+              ]
+            }
+        """.trimIndent()
+
+        val v1Db = FakeBackupDbGateway()
+        val v1Files = tempFolder.newFolder("legacy_v1_cg_files")
+        val v1Res = BackupArchiveEngine.restoreFromStream(
+            gateway = v1Db,
+            filesDir = v1Files,
+            input = ByteArrayInputStream(legacyV1Json.toByteArray(StandardCharsets.UTF_8)),
+            replaceExisting = true,
+        )
+        assertEquals(1, v1Res.formatVersion)
+        assertEquals(1, v1Res.conversationsCount)
+        assertEquals(1, v1Res.messagesCount)
+        val restoredV1Conv = v1Db.chatDao.getConversationById("v1-cg-conv")!!.toDomain()
+        assertEquals(ConversationMode.rp, restoredV1Conv.mode)
+        assertEquals(RpPlayStyle.tavern, restoredV1Conv.rp?.playStyle)
+        assertEquals("澄心亭", restoredV1Conv.rp?.state?.scene)
+        assertEquals(92, restoredV1Conv.rp?.state?.hp)
+        assertEquals("#C84B5B", restoredV1Conv.rp?.visualTheme?.accentHex)
+        assertEquals("rp_media/xiao_avatar.png", restoredV1Conv.rp?.cast?.single()?.avatarPath)
+        val restoredV1Msg = v1Db.chatDao.getMessagesForConversation("v1-cg-conv").single().toDomain()
+        assertEquals("萧景珩", restoredV1Msg.variants.single().rpSpeakerName)
+        assertEquals("rp_media/xiao_avatar.png", restoredV1Msg.variants.single().rpCastSnapshot?.single()?.avatarPath)
+
+        // 2) Legacy v2 staged NDJSON backup with raw Chengguang fields inside tables/*.ndjson
+        val emptySrcDb = FakeBackupDbGateway()
+        val emptySrcFiles = tempFolder.newFolder("legacy_v2_src_files")
+        val stageDir = tempFolder.newFolder("legacy_v2_stage")
+        val staged = BackupArchiveEngine.prepareStageDirectory(stageDir, emptySrcDb, emptySrcFiles)
+
+        val legacyCard = CharacterCardEntity(
+            id = "legacy-card-v2",
+            name = "萧景珩",
+            avatarPath = "rp_media/xiao_avatar.png",
+            spritePath = "rp_media/xiao_sprite.png",
+            expressionSpritesJson = """{"shy":"rp_media/xiao_shy.png"}""",
+            playStyle = "chengguang",
+            castJson = """[{"id":"npc_xiao","name":"萧景珩","avatarPath":"rp_media/xiao_avatar.png","spritePath":"rp_media/xiao_sprite.png","stageSlot":"left"}]""",
+            visualThemeJson = """{"dialogStyle":"classic_vn","spriteLayout":"stage","accentHex":"#C84B5B","useSerif":true}""",
+            updatedAt = 200L,
+        )
+        val legacyConv = ConversationEntity(
+            id = "v2-cg-conv",
+            title = "旧版橙光深宫",
+            mode = ConversationMode.rp.name,
+            groupId = null,
+            model = null,
+            systemPrompt = "",
+            paramsJson = "{}",
+            novelJson = null,
+            rpJson = legacyRpJson,
+            archivedSummary = "",
+            summarizedUntilSeq = 0,
+            tokenCalibration = 1.0,
+            createdAt = 100L,
+            updatedAt = 200L,
+            pinned = false,
+            characterCardId = "legacy-card-v2",
+        )
+        val legacySlot = RpSaveSlotEntity(
+            id = "v2-cg-slot",
+            conversationId = "v2-cg-conv",
+            name = "旧存档",
+            note = "",
+            createdAt = 180L,
+            messageSeq = 1,
+            rpConfigJson = legacyRpJson,
+            ledgerItemsJson = "[]",
+            episodesJson = "[]",
+            activeMessagesSnapshotJson = "[]",
+        )
+
+        File(staged.tablesDir, "character_cards.ndjson").writeText(
+            AppJson.encodeToString(CharacterCardEntity.serializer(), legacyCard) + "\n",
+            StandardCharsets.UTF_8,
+        )
+        File(staged.tablesDir, "conversations.ndjson").writeText(
+            AppJson.encodeToString(ConversationEntity.serializer(), legacyConv) + "\n",
+            StandardCharsets.UTF_8,
+        )
+        File(staged.tablesDir, "rp_save_slots.ndjson").writeText(
+            AppJson.encodeToString(RpSaveSlotEntity.serializer(), legacySlot) + "\n",
+            StandardCharsets.UTF_8,
+        )
+        val updatedManifest = staged.manifest.copy(
+            tablesSha256 = BackupArchiveEngine.computeTablesSha256(staged.tablesDir),
+        )
+        staged.manifestFile.writeText(
+            AppJson.encodeToString(BackupManifestV2.serializer(), updatedManifest),
+            StandardCharsets.UTF_8,
+        )
+
+        val v2DestDb = FakeBackupDbGateway()
+        val v2DestFiles = tempFolder.newFolder("legacy_v2_dest_files")
+        val v2Res = BackupArchiveEngine.applyStageDirectory(
+            stageDir = staged.stageDir,
+            gateway = v2DestDb,
+            filesDir = v2DestFiles,
+            replaceExisting = true,
+        )
+        assertEquals(2, v2Res.formatVersion)
+        assertEquals(1, v2Res.characterCardsCount)
+        assertEquals(1, v2Res.conversationsCount)
+
+        val restoredV2Conv = v2DestDb.chatDao.getConversationById("v2-cg-conv")!!.toDomain()
+        assertEquals(RpPlayStyle.tavern, restoredV2Conv.rp?.playStyle)
+        assertEquals("澄心亭", restoredV2Conv.rp?.state?.scene)
+        assertEquals("#C84B5B", restoredV2Conv.rp?.visualTheme?.accentHex)
+        assertEquals(File(v2DestFiles, "rp_media/xiao_avatar.png").path, restoredV2Conv.rp?.cast?.single()?.avatarPath)
+
+        val restoredV2Slot = v2DestDb.chatDao.getAllRpSaveSlots().single().toDomain()
+        assertEquals(RpPlayStyle.tavern, restoredV2Slot.rpConfig.playStyle)
+        assertEquals("澄心亭", restoredV2Slot.rpConfig.state.scene)
     }
 
     // ==================== Helpers & Fakes ====================

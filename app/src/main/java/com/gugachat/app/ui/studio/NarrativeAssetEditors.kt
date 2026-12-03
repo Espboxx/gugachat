@@ -302,7 +302,7 @@ internal fun CreateOriginalCardSheet(
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
 
     var name by remember { mutableStateOf("") }
-    var style by remember { mutableStateOf(RpPlayStyle.chengguang) }
+    var style by remember { mutableStateOf(RpPlayStyle.tavern) }
     var desc by remember { mutableStateOf("") }
     var personality by remember { mutableStateOf("") }
     var scenario by remember { mutableStateOf("") }
@@ -338,11 +338,6 @@ internal fun CreateOriginalCardSheet(
                     placeholder = if (isZh) "例如：顾星澜" else "Character name",
                 )
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    GuPill(
-                        label = if (isZh) "剧场模式" else "Theater",
-                        selected = style == RpPlayStyle.chengguang,
-                        onClick = { style = RpPlayStyle.chengguang },
-                    )
                     GuPill(
                         label = if (isZh) "酒馆对白" else "Tavern",
                         selected = style == RpPlayStyle.tavern,

@@ -264,15 +264,18 @@ class RpRegexEngineTest {
         ).trim()
         assertEquals("月色渐沉。", cleaned)
 
-        // All 4 status widget templates render cleanly inside sandbox document
+        // All 4 status widget templates render cleanly inside sandbox document without Chengguang branding or stageSlot
         val rp = RpPresets.findById("palace_intrigue").config
         for (tpl in RpRegexEngine.STATUS_WIDGET_TEMPLATES) {
             assertTrue(tpl.zhName.isNotBlank())
             assertTrue(tpl.enName.isNotBlank())
+            assertFalse("Template ${tpl.id} zhName must not mention 橙光", tpl.zhName.contains("橙光"))
+            assertFalse("Template ${tpl.id} enName must not mention Chengguang", tpl.enName.contains("chengguang", ignoreCase = true))
             assertTrue(tpl.html.contains("RP_STATE"))
             assertTrue(tpl.html.contains("GuGuRp.sendAction"))
             val doc = RpRegexEngine.buildSandboxHtmlDocument(tpl.html, rp = rp, isDark = false)
             assertTrue(doc.contains("<!DOCTYPE html>"))
+            assertFalse("RP_STATE cast JSON must not emit removed stageSlot", doc.contains("\"stageSlot\""))
         }
 
         // Verify {{char}} macros inside quests/inventory expand cleanly in RP_STATE

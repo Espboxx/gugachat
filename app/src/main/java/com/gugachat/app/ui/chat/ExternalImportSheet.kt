@@ -32,13 +32,11 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.AutoStories
 import androidx.compose.material.icons.filled.Casino
 import androidx.compose.material.icons.filled.CheckBox
 import androidx.compose.material.icons.filled.CheckBoxOutlineBlank
 import androidx.compose.material.icons.filled.ContentPaste
 import androidx.compose.material.icons.filled.Download
-import androidx.compose.material.icons.filled.EditNote
 import androidx.compose.material.icons.filled.FolderZip
 import androidx.compose.material.icons.filled.Public
 import androidx.compose.material3.CircularProgressIndicator
@@ -108,7 +106,6 @@ import java.util.Locale
 private enum class ImportPlatformTab {
     DEEPSEEK,
     TAVERN,
-    CHENGGUANG,
     CHATBOX,
     OTHER,
 }
@@ -132,9 +129,7 @@ fun ExternalImportSheet(
 
     var activeTab by remember { mutableStateOf(ImportPlatformTab.DEEPSEEK) }
     var deepSeekSubTab by remember { mutableIntStateOf(0) } // 0 = Import ZIP, 1 = Download Link
-    var chengguangSubTab by remember { mutableIntStateOf(0) } // 0 = File, 1 = Paste Script
     var linkInput by remember { mutableStateOf("") }
-    var pastedScript by remember { mutableStateOf("") }
 
     var isBusy by remember { mutableStateOf(false) }
     var busyLabel by remember { mutableStateOf("") }
@@ -162,7 +157,6 @@ fun ExternalImportSheet(
     fun hintForTab(tab: ImportPlatformTab): ExternalImportSource = when (tab) {
         ImportPlatformTab.DEEPSEEK -> ExternalImportSource.DEEPSEEK
         ImportPlatformTab.TAVERN -> ExternalImportSource.SILLYTAVERN
-        ImportPlatformTab.CHENGGUANG -> ExternalImportSource.CHENGGUANG
         ImportPlatformTab.CHATBOX -> ExternalImportSource.CHATBOX
         ImportPlatformTab.OTHER -> ExternalImportSource.GENERIC
     }
@@ -288,7 +282,6 @@ fun ExternalImportSheet(
                         listOf(
                             Triple(ImportPlatformTab.DEEPSEEK, strings.chat.importSourceDeepSeek, Icons.Default.AutoAwesome),
                             Triple(ImportPlatformTab.TAVERN, strings.chat.importSourceTavern, Icons.Default.Casino),
-                            Triple(ImportPlatformTab.CHENGGUANG, strings.chat.importSourceChengguang, Icons.Default.AutoStories),
                             Triple(ImportPlatformTab.CHATBOX, strings.chat.importSourceChatbox, Icons.AutoMirrored.Filled.Chat),
                             Triple(ImportPlatformTab.OTHER, strings.chat.importSourceOther, Icons.Default.Public),
                         )
@@ -358,22 +351,11 @@ fun ExternalImportSheet(
                                 },
                                 modifier = Modifier.fillMaxWidth(),
                             )
-                        } else if (activeTab == ImportPlatformTab.CHENGGUANG) {
-                            GuSegmentedControl(
-                                items = listOf(strings.chat.importChengguangModeFile, strings.chat.importChengguangModePaste),
-                                selectedIndex = chengguangSubTab,
-                                onSelect = { idx ->
-                                    chengguangSubTab = idx
-                                    errorMsg = null
-                                },
-                                modifier = Modifier.fillMaxWidth(),
-                            )
                         }
 
                         val (activeIcon, activeTint, activeBg, activeTitle) = when (activeTab) {
                             ImportPlatformTab.DEEPSEEK -> Quad(Icons.Default.AutoAwesome, c.primarySoftInk, c.primarySoft, strings.chat.importSourceDeepSeek)
                             ImportPlatformTab.TAVERN -> Quad(Icons.Default.Casino, c.success, c.successBg, strings.chat.importSourceTavern)
-                            ImportPlatformTab.CHENGGUANG -> Quad(Icons.Default.AutoStories, c.tagInk, c.tag, strings.chat.importSourceChengguang)
                             ImportPlatformTab.CHATBOX -> Quad(Icons.AutoMirrored.Filled.Chat, c.primarySoftInk, c.primarySoft, strings.chat.importSourceChatbox)
                             ImportPlatformTab.OTHER -> Quad(Icons.Default.Public, c.accent, c.accentSoft, strings.chat.importSourceOther)
                         }
@@ -534,95 +516,6 @@ fun ExternalImportSheet(
                                             Icon(Icons.Default.Casino, contentDescription = null, modifier = Modifier.size(17.dp))
                                             Spacer(Modifier.width(6.dp))
                                             Text(strings.chat.importTavernPickBtn, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                        }
-                                    }
-
-                                    ImportPlatformTab.CHENGGUANG -> {
-                                        if (chengguangSubTab == 0) {
-                                            Text(
-                                                text = strings.chat.importChengguangHint,
-                                                color = c.muted,
-                                                fontSize = 12.5.sp,
-                                                lineHeight = 18.5.sp,
-                                            )
-                                            GuButton(
-                                                onClick = { filePicker.launch(arrayOf("*/*")) },
-                                                enabled = !isBusy,
-                                                loading = isBusy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                Icon(Icons.Default.AutoStories, contentDescription = null, modifier = Modifier.size(17.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(strings.chat.importChengguangPickBtn, fontSize = 12.5.sp, fontWeight = FontWeight.Bold)
-                                            }
-                                        } else {
-                                            Text(
-                                                text = strings.chat.importChengguangHint,
-                                                color = c.muted,
-                                                fontSize = 12.sp,
-                                                lineHeight = 17.5.sp,
-                                            )
-                                            GuTextField(
-                                                value = pastedScript,
-                                                onValueChange = {
-                                                    pastedScript = it
-                                                    errorMsg = null
-                                                },
-                                                placeholder = strings.chat.importChengguangPastePlaceholder,
-                                                singleLine = false,
-                                                minLines = 4,
-                                                maxLines = 7,
-                                                trailingIcon = {
-                                                    IconButton(
-                                                        onClick = {
-                                                            val clip = readClipboardText(ctx)
-                                                            if (clip.isNotBlank()) {
-                                                                pastedScript = clip
-                                                                errorMsg = null
-                                                            }
-                                                        },
-                                                    ) {
-                                                        Icon(
-                                                            Icons.Default.ContentPaste,
-                                                            contentDescription = strings.chat.importDeepSeekPasteBtn,
-                                                            tint = c.primary,
-                                                            modifier = Modifier.size(18.dp),
-                                                        )
-                                                    }
-                                                },
-                                            )
-                                            GuButton(
-                                                onClick = {
-                                                    scope.launch {
-                                                        isBusy = true
-                                                        busyLabel = strings.chat.importDeepSeekParsing
-                                                        errorMsg = null
-                                                        try {
-                                                            val parsed = withContext(Dispatchers.Default) {
-                                                                ExternalImportCodec.parsePastedScript(pastedScript)
-                                                            }
-                                                            parsedBundle = parsed
-                                                            selectedIds = parsed.items.map { it.conversation.id }.toSet()
-                                                            importSyncedProviders = parsed.importedProviders.isNotEmpty()
-                                                            searchQuery = ""
-                                                            targetModeOverride = null
-                                                        } catch (e: CancellationException) {
-                                                            throw e
-                                                        } catch (e: Throwable) {
-                                                            errorMsg = e.message ?: strings.chat.importFailed
-                                                        } finally {
-                                                            isBusy = false
-                                                        }
-                                                    }
-                                                },
-                                                enabled = !isBusy && pastedScript.isNotBlank(),
-                                                loading = isBusy,
-                                                modifier = Modifier.fillMaxWidth(),
-                                            ) {
-                                                Icon(Icons.Default.EditNote, contentDescription = null, modifier = Modifier.size(17.dp))
-                                                Spacer(Modifier.width(6.dp))
-                                                Text(strings.chat.importChengguangParseBtn, fontSize = 13.sp, fontWeight = FontWeight.Bold)
-                                            }
                                         }
                                     }
 
@@ -1117,7 +1010,6 @@ private data class Quad<A, B, C, D>(val a: A, val b: B, val c: C, val d: D)
 private fun sourceDisplayName(source: ExternalImportSource, strings: AppStrings): String = when (source) {
     ExternalImportSource.DEEPSEEK -> strings.chat.importSourceDeepSeek
     ExternalImportSource.SILLYTAVERN -> strings.chat.importSourceTavern
-    ExternalImportSource.CHENGGUANG -> strings.chat.importSourceChengguang
     ExternalImportSource.CHATBOX -> strings.chat.importSourceChatbox
     ExternalImportSource.CHATGPT -> "ChatGPT"
     ExternalImportSource.CLAUDE -> "Claude"

@@ -237,85 +237,6 @@ class ExternalImportCodecTest {
     }
 
     @Test
-    fun parsePastedScript_chengguangText_extractsChaptersCastChoicesAndSupportsModeSwitch() {
-        val script = """
-            《雨夜偏殿》
-
-            第一章 雨落长阶
-            旁白：秋雨淅沥，烛火在偏殿摇曳不定。
-            【沈清雪】大人深夜来访，所为何事？
-            陆沉：城外密报刚至，我必须当面告知殿下。
-
-            第二章 暗潮涌动
-            【沈清雪】既如此，你打算如何应对？
-            选项：
-            1. 交出密信，请她定夺
-            2. 隐瞒半句，试探她的反应
-        """.trimIndent()
-
-        val bundle = ExternalImportCodec.parsePastedScript(script)
-        assertEquals(ExternalImportSource.CHENGGUANG, bundle.source)
-        val item = bundle.items.first()
-        assertEquals("雨夜偏殿", item.conversation.title)
-        assertEquals(ConversationMode.rp, item.conversation.mode)
-        assertEquals(2, item.messages.size)
-        assertEquals(2, item.novelChapters.size)
-
-        val castNames = item.conversation.rp?.cast?.map { it.name }.orEmpty()
-        assertTrue(castNames.contains("沈清雪"))
-        assertTrue(castNames.contains("陆沉"))
-        assertFalse(castNames.contains("旁白"))
-
-        val choices = item.messages.last().rpChoices
-        assertEquals(2, choices.size)
-        assertEquals("交出密信，请她定夺", choices[0].label)
-        assertEquals("隐瞒半句，试探她的反应", choices[1].label)
-
-        // Switching target mode to Novel preserves all parsed chapters!
-        val asNovel = ExternalImportCodec.applyTargetMode(item, ConversationMode.novel)
-        assertEquals(ConversationMode.novel, asNovel.conversation.mode)
-        assertEquals("《雨夜偏殿》", asNovel.conversation.title)
-        assertEquals(2, asNovel.novelChapters.size)
-        assertNotNull(asNovel.conversation.novel)
-    }
-
-    @Test
-    fun parseBytes_chengguangStructuredJson_extractsScenesAndChoices() {
-        val json = """
-            {
-              "id": "palace_01",
-              "title": "金銮旧梦",
-              "worldview": "大梁永安三年，朝堂暗流涌动。",
-              "characters": [
-                { "name": "萧景珩", "role": "companion", "personality": "深沉克制", "affinity": 35 }
-              ],
-              "scenes": [
-                {
-                  "title": "御花园初遇",
-                  "narration": "梅香浮雪，朱墙映寒光。",
-                  "dialogues": [
-                    { "speaker": "萧景珩", "text": "风大，披上这件斗篷。" }
-                  ],
-                  "choices": [
-                    { "label": "接过斗篷道谢" },
-                    { "label": "婉拒并转身离去" }
-                  ]
-                }
-              ]
-            }
-        """.trimIndent()
-
-        val bundle = ExternalImportCodec.parseBytes(json.toByteArray(Charsets.UTF_8), fileName = "story.json")
-        assertEquals(ExternalImportSource.CHENGGUANG, bundle.source)
-        val item = bundle.items.first()
-        assertEquals("金銮旧梦", item.conversation.title)
-        assertEquals(ConversationMode.rp, item.conversation.mode)
-        assertEquals(1, item.conversation.rp?.cast?.size)
-        assertEquals(35, item.conversation.rp?.cast?.first()?.affinity)
-        assertEquals(2, item.messages.first().rpChoices.size)
-    }
-
-    @Test
     fun parseBytes_claudeAndChatGptExports_detectCorrectSourcesAndReasoning() {
         val claudeJson = """
             [
@@ -407,7 +328,7 @@ class ExternalImportCodecTest {
                 "manifest.json" to """{"version":1}""".toByteArray(Charsets.UTF_8),
                 "chat.jsonl" to """{"user_name":"我","character_name":"白狐"}
 {"is_user":false,"mes":"林间雾起。"}""".toByteArray(Charsets.UTF_8),
-                "script.txt" to "【白狐】随我进山。\n选项：A. 跟上".toByteArray(Charsets.UTF_8),
+                "transcript.md" to "## User\n山中有雾吗？\n\n## Assistant\n林间雾起，随我进山。".toByteArray(Charsets.UTF_8),
             ),
         )
         val zipBundle = ExternalImportCodec.parseBytes(zip, fileName = "pack.zip")

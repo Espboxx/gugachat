@@ -235,7 +235,6 @@ object ExternalImportService {
                         val localPath = downloaded[c.id] ?: return@map c
                         c.copy(
                             avatarPath = c.avatarPath?.takeIf { it.isNotBlank() } ?: localPath,
-                            spritePath = c.spritePath?.takeIf { it.isNotBlank() } ?: localPath,
                         )
                     }
                     chatDao.upsertConversation(

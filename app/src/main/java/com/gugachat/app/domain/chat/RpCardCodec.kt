@@ -93,34 +93,19 @@ data class ExtractedZipCard(
     val cardJson: String,
     val avatarBytes: ByteArray? = null,
     val avatarExt: String = "png",
-    val spriteBytes: ByteArray? = null,
-    val spriteExt: String = "png",
-    val expressionSprites: Map<String, Pair<ByteArray, String>> = emptyMap(),
-    val backgroundBytes: ByteArray? = null,
-    val backgroundExt: String = "png",
 ) {
     override fun equals(other: Any?): Boolean {
         if (this === other) return true
         if (other !is ExtractedZipCard) return false
         return cardJson == other.cardJson &&
             avatarExt == other.avatarExt &&
-            spriteExt == other.spriteExt &&
-            backgroundExt == other.backgroundExt &&
-            (avatarBytes?.contentEquals(other.avatarBytes) ?: (other.avatarBytes == null)) &&
-            (spriteBytes?.contentEquals(other.spriteBytes) ?: (other.spriteBytes == null)) &&
-            (backgroundBytes?.contentEquals(other.backgroundBytes) ?: (other.backgroundBytes == null)) &&
-            expressionSprites.keys == other.expressionSprites.keys
+            (avatarBytes?.contentEquals(other.avatarBytes) ?: (other.avatarBytes == null))
     }
 
     override fun hashCode(): Int {
         var result = cardJson.hashCode()
         result = 31 * result + (avatarBytes?.contentHashCode() ?: 0)
         result = 31 * result + avatarExt.hashCode()
-        result = 31 * result + (spriteBytes?.contentHashCode() ?: 0)
-        result = 31 * result + spriteExt.hashCode()
-        result = 31 * result + expressionSprites.keys.hashCode()
-        result = 31 * result + (backgroundBytes?.contentHashCode() ?: 0)
-        result = 31 * result + backgroundExt.hashCode()
         return result
     }
 }
@@ -258,8 +243,6 @@ object RpCardCodec {
         cardId: String = UUID.randomUUID().toString(),
         worldbookId: String = UUID.randomUUID().toString(),
         avatarPath: String? = null,
-        spritePath: String? = null,
-        expressionSprites: Map<String, String> = emptyMap(),
     ): ParsedCharacterCardV4 {
         val cleaned = rawJson.removePrefix("\uFEFF").trim()
         val root = try {
@@ -324,8 +307,6 @@ object RpCardCodec {
             if (leadChar != null && ch.id == leadChar.id) {
                 ch.copy(
                     avatarPath = avatarPath ?: ch.avatarPath,
-                    spritePath = spritePath ?: ch.spritePath,
-                    expressionSprites = if (expressionSprites.isNotEmpty()) expressionSprites else ch.expressionSprites,
                 )
             } else {
                 ch
@@ -343,8 +324,6 @@ object RpCardCodec {
             creator = creator,
             characterVersion = charVersion,
             avatarPath = avatarPath,
-            spritePath = spritePath,
-            expressionSpritesJson = CoreAppJson.encodeToString(expressionSprites),
             tagsJson = CoreAppJson.encodeToString(tags),
             playStyle = imported.rpConfig.playStyle.name,
             description = desc,
@@ -380,7 +359,7 @@ object RpCardCodec {
 
     /**
      * Extracts SillyTavern `.charx` / `.byaf` ZIP card archive (`card.json` + optional CCv3
-     * `data.assets` icon/sprite/emotion/background images).
+     * `data.assets` avatar/icon image).
      */
     fun extractCardFromZipBytes(zipBytes: ByteArray): ExtractedZipCard? {
         if (!com.gugachat.app.core.util.StreamZipUtils.isZipBytes(zipBytes)) return null
@@ -473,9 +452,6 @@ object RpCardCodec {
         }
 
         var avatarPayload: Pair<ByteArray, String>? = null
-        var spritePayload: Pair<ByteArray, String>? = null
-        val expressionMap = LinkedHashMap<String, Pair<ByteArray, String>>()
-        var backgroundPayload: Pair<ByteArray, String>? = null
 
         // 1. Parse CCv3 `data.assets` manifest if present
         val rootObj = runCatching { CoreAppJson.parseToJsonElement(jsonText) as? JsonObject }.getOrNull()
@@ -483,34 +459,17 @@ object RpCardCodec {
         assetsArr?.forEach { el ->
             val assetObj = el as? JsonObject ?: return@forEach
             val type = assetObj.strOrNull("type")?.trim()?.lowercase().orEmpty()
+            if (type != "icon") return@forEach
             val name = assetObj.strOrNull("name")?.trim().orEmpty()
+            val lowerName = name.lowercase()
+            if (lowerName == "sprite" || lowerName == "x_sprite") return@forEach
             val uri = assetObj.strOrNull("uri")?.trim().orEmpty()
             val resolved = resolveZipAsset(uri) ?: return@forEach
             val explicitExt = assetObj.strOrNull("ext")?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }
             val finalPair = if (explicitExt != null && resolved.second.isEmpty()) resolved.first to explicitExt else resolved
 
-            when (type) {
-                "icon" -> {
-                    val lowerName = name.lowercase()
-                    if (lowerName == "sprite" || lowerName == "x_sprite") {
-                        if (spritePayload == null) spritePayload = finalPair
-                    } else if (avatarPayload == null || lowerName == "main") {
-                        avatarPayload = finalPair
-                    }
-                }
-                "sprite", "x_sprite" -> {
-                    if (spritePayload == null) spritePayload = finalPair
-                }
-                "emotion" -> {
-                    val stem = uri.substringAfterLast('/').substringBeforeLast('.')
-                    val key = name.ifBlank { stem }.trim().lowercase()
-                    if (key.isNotEmpty() && key !in expressionMap) {
-                        expressionMap[key] = finalPair
-                    }
-                }
-                "background" -> {
-                    if (backgroundPayload == null) backgroundPayload = finalPair
-                }
+            if (avatarPayload == null || lowerName == "main") {
+                avatarPayload = finalPair
             }
         }
 
@@ -520,24 +479,15 @@ object RpCardCodec {
         for ((norm, payload) in imageEntries) {
             val lowerPath = norm.lowercase()
             val lowerName = lowerPath.substringAfterLast('/')
-            val stem = lowerName.substringBeforeLast('.')
             when {
-                lowerPath.contains("assets/emotion/") || lowerPath.contains("assets/emotions/") || lowerPath.startsWith("emotions/") -> {
-                    if (stem.isNotEmpty() && stem !in expressionMap) {
-                        expressionMap[stem] = payload
-                    }
-                }
-                lowerPath.contains("assets/background/") || lowerPath.contains("assets/bg/") ||
-                    lowerName.startsWith("background.") || lowerName.startsWith("bg.") -> {
-                    if (backgroundPayload == null) backgroundPayload = payload
-                }
-                lowerPath.contains("assets/sprite/") || lowerName.startsWith("sprite.") -> {
-                    if (spritePayload == null) spritePayload = payload
-                }
                 lowerPath.contains("assets/icon/") || lowerName.startsWith("avatar.") || lowerName.startsWith("main.") -> {
                     if (fallbackIcon == null) fallbackIcon = payload
                 }
-                else -> {
+                !lowerPath.contains("assets/emotion/") &&
+                    !lowerPath.contains("assets/emotions/") &&
+                    !lowerPath.startsWith("emotions/") &&
+                    !lowerPath.contains("assets/background/") &&
+                    !lowerPath.contains("assets/bg/") -> {
                     if (fallbackAny == null) fallbackAny = payload
                 }
             }
@@ -548,11 +498,6 @@ object RpCardCodec {
             cardJson = jsonText,
             avatarBytes = chosenAvatar?.first,
             avatarExt = chosenAvatar?.second ?: "png",
-            spriteBytes = spritePayload?.first,
-            spriteExt = spritePayload?.second ?: "png",
-            expressionSprites = expressionMap,
-            backgroundBytes = backgroundPayload?.first,
-            backgroundExt = backgroundPayload?.second ?: "png",
         )
     }
 
@@ -956,9 +901,6 @@ object RpCardCodec {
         val orderedPaths = buildList {
             extraPaths.forEach { if (!it.isNullOrBlank()) add(it) }
             leadChar?.avatarPath?.takeIf { it.isNotBlank() }?.let { add(it) }
-            leadChar?.spritePath?.takeIf { it.isNotBlank() }?.let { add(it) }
-            leadChar?.expressionSprites?.values?.forEach { if (it.isNotBlank()) add(it) }
-            rp.state.sceneImagePath?.takeIf { it.isNotBlank() }?.let { add(it) }
         }.distinct()
 
         val candidateBytes = orderedPaths.mapNotNull { rawPath ->

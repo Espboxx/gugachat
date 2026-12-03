@@ -149,7 +149,7 @@ internal fun DataMigrationBackupSheet(
                 GuGroupedCard(modifier = Modifier.fillMaxWidth()) {
                     GuSettingsRow(
                         title = strings.chat.importExternalTitle,
-                        subtitle = if (isZh) "迁移 DeepSeek、酒馆角色卡、橙光剧本与 Chatbox" else "Migrate DeepSeek, SillyTavern, Chengguang & Chatbox",
+                        subtitle = if (isZh) "迁移 DeepSeek、酒馆角色卡与 Chatbox" else "Migrate DeepSeek, SillyTavern & Chatbox",
                         icon = Icons.Default.FolderZip,
                         iconTint = c.tagInk,
                         iconBg = c.tag,
@@ -162,7 +162,7 @@ internal fun DataMigrationBackupSheet(
                         subtitle = if (includeVault && passphrase.isBlank()) {
                             if (isZh) "请先在上方填写加密口令" else "Enter passphrase above first"
                         } else {
-                            if (isZh) "打包全部对话、角色卡、世界书、预设与立绘"
+                            if (isZh) "打包全部对话、角色卡、世界书、预设与头像"
                             else "Archive all chats, cards, worldbooks, presets & media"
                         },
                         icon = Icons.Default.Download,

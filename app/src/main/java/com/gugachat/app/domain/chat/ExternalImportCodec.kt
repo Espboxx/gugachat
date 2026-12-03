@@ -31,7 +31,6 @@ import java.util.UUID
 enum class ExternalImportSource {
     DEEPSEEK,
     SILLYTAVERN,
-    CHENGGUANG,
     CHATBOX,
     CHATGPT,
     CLAUDE,
@@ -53,11 +52,6 @@ data class ExternalImportedItem(
     val hasReasoning: Boolean = false,
     val avatarBytes: ByteArray? = null,
     val avatarExt: String = "png",
-    val spriteBytes: ByteArray? = null,
-    val spriteExt: String = "png",
-    val expressionBytes: Map<String, Pair<ByteArray, String>> = emptyMap(),
-    val backgroundBytes: ByteArray? = null,
-    val backgroundExt: String = "png",
     val worldbookV4: ParsedWorldbookV4? = null,
     val promptPresetV4: PromptPresetEntity? = null,
 ) {
@@ -74,14 +68,9 @@ data class ExternalImportedItem(
             memoryEpisodes == other.memoryEpisodes &&
             hasReasoning == other.hasReasoning &&
             avatarExt == other.avatarExt &&
-            spriteExt == other.spriteExt &&
-            backgroundExt == other.backgroundExt &&
             worldbookV4 == other.worldbookV4 &&
             promptPresetV4 == other.promptPresetV4 &&
-            (avatarBytes?.contentEquals(other.avatarBytes) ?: (other.avatarBytes == null)) &&
-            (spriteBytes?.contentEquals(other.spriteBytes) ?: (other.spriteBytes == null)) &&
-            (backgroundBytes?.contentEquals(other.backgroundBytes) ?: (other.backgroundBytes == null)) &&
-            expressionBytes.keys == other.expressionBytes.keys
+            (avatarBytes?.contentEquals(other.avatarBytes) ?: (other.avatarBytes == null))
     }
 
     override fun hashCode(): Int {
@@ -91,9 +80,6 @@ data class ExternalImportedItem(
         result = 31 * result + messages.hashCode()
         result = 31 * result + loreEntries.hashCode()
         result = 31 * result + (avatarBytes?.contentHashCode() ?: 0)
-        result = 31 * result + (spriteBytes?.contentHashCode() ?: 0)
-        result = 31 * result + (backgroundBytes?.contentHashCode() ?: 0)
-        result = 31 * result + expressionBytes.keys.hashCode()
         return result
     }
 }
@@ -109,16 +95,6 @@ object ExternalImportCodec {
     private const val MAX_ENTRY_BYTES = 64 * 1024 * 1024
     private const val MAX_TOTAL_ZIP_EXTRACTED_BYTES = 96L * 1024L * 1024L
 
-    private val CHAPTER_HEADING_RE = Regex(
-        """^(?:#{1,3}\s+)?(第[零一二三四五六七八九十百千0-9]+[章回节幕卷].*|Chapter\s+\d+.*)$""",
-        RegexOption.IGNORE_CASE,
-    )
-    private val SPEAKER_BRACKET_RE = Regex("""^【([^】]{1,18})】\s*[:：]?\s*(.+)$""")
-    private val SPEAKER_COLON_RE = Regex("""^([\u4e00-\u9fa5A-Za-z0-9_·]{1,14})[：:]\s*(.+)$""")
-    private val CHOICE_LINE_RE = Regex("""^(?:[-*•]\s*)?(?:选项|分支|选择)?\s*(?:[A-Da-d]|[1-6])[.、)）:：]\s*(.+)$""")
-    private val CG_CHOICE_HEADER_RE = Regex("""^(?:【)?(?:选项|分支|分支选择|抉择|选择)(?:】)?\s*[:：]?$""")
-    private val CG_NUMBERED_OR_BULLET_CHOICE_RE = Regex("""^(?:[-*•]\s*|(?:[A-Da-d]|[1-6])[.、)）:：]\s*)(.+)$""")
-    private val CG_LETTER_CHOICE_RE = Regex("""^[A-Da-d][.、)）:：].*""")
     private val MD_THINK_BLOCK_RE = Regex("<think>([\\s\\S]*?)</think>", RegexOption.IGNORE_CASE)
     private val MD_USER_HEADING_RE = Regex("""^(?:#{1,4}\s*)?(?:\*\*)?(?:User|Human|You|用户|我|提问)(?:\*\*)?\s*[:：]?\s*(.*)$""", RegexOption.IGNORE_CASE)
     private val MD_ASSISTANT_HEADING_RE = Regex("""^(?:#{1,4}\s*)?(?:\*\*)?(?:Assistant|AI|DeepSeek|ChatGPT|Claude|Bot|助手|模型|回复)(?:\*\*)?\s*[:：]?\s*(.*)$""", RegexOption.IGNORE_CASE)
@@ -142,7 +118,7 @@ object ExternalImportCodec {
             )
         }
 
-        // 2. ZIP Archive (.zip / .charx / .byaf: DeepSeek, Chatbox v2, Cherry Studio, RikkaHub, SillyTavern, ChatGPT, Claude, Chengguang)
+        // 2. ZIP Archive (.zip / .charx / .byaf: DeepSeek, Chatbox v2, Cherry Studio, RikkaHub, SillyTavern, ChatGPT, Claude)
         if (DeepSeekImportCodec.isZipBytes(bytes)) {
             return parseZipBytes(bytes, fileName, hintSource)
         }
@@ -173,7 +149,7 @@ object ExternalImportCodec {
             return parseSillyTavernJsonl(text, fileName)
         }
 
-        // 4. JSON payload (auto-detect RikkaHub, Chatbox, SillyTavern Card/Lore/Preset/Regex/QR, Chengguang, Claude, ChatGPT, DeepSeek, Cherry Studio, Generic/ShareGPT)
+        // 4. JSON payload (auto-detect UUGame, RikkaHub, Chatbox, SillyTavern Card/Lore/Preset/Regex/QR, Claude, ChatGPT, DeepSeek, Cherry Studio, Generic/ShareGPT)
         if (text.startsWith("{") || text.startsWith("[")) {
             return parseJsonText(text, fileName, hintSource)
         }
@@ -184,21 +160,8 @@ object ExternalImportCodec {
             return ds.toExternalBundle(ExternalImportSource.DEEPSEEK)
         }
 
-        // 6. Plain text / Markdown (Chengguang script or generic User/Assistant transcript)
-        return parseTextOrScript(text, fileName, hintSource)
-    }
-
-    fun parsePastedScript(
-        rawText: String,
-        titleHint: String? = null,
-        preferNovel: Boolean = false,
-    ): ExternalImportBundle {
-        val clean = rawText.trim()
-        if (clean.isEmpty()) throw IllegalArgumentException("请先输入或粘贴剧本内容")
-        if (clean.startsWith("{") || clean.startsWith("[")) {
-            return parseJsonText(clean, titleHint, ExternalImportSource.CHENGGUANG)
-        }
-        return parseChengguangScriptText(clean, titleHint, preferNovel)
+        // 6. Plain text / Markdown User/Assistant transcript
+        return parseMarkdownTranscript(text, fileName)
     }
 
     fun applyTargetMode(
@@ -274,11 +237,6 @@ object ExternalImportCodec {
                 fileName = fileName,
                 avatarBytes = extracted.avatarBytes,
                 avatarExt = extracted.avatarExt,
-                spriteBytes = extracted.spriteBytes,
-                spriteExt = extracted.spriteExt,
-                expressionBytes = extracted.expressionSprites,
-                backgroundBytes = extracted.backgroundBytes,
-                backgroundExt = extracted.backgroundExt,
             )
         }
 
@@ -322,11 +280,6 @@ object ExternalImportCodec {
                         fileName = fileName ?: path,
                         avatarBytes = extracted.avatarBytes,
                         avatarExt = extracted.avatarExt,
-                        spriteBytes = extracted.spriteBytes,
-                        spriteExt = extracted.spriteExt,
-                        expressionBytes = extracted.expressionSprites,
-                        backgroundBytes = extracted.backgroundBytes,
-                        backgroundExt = extracted.backgroundExt,
                     )
                 }
                 return parseSillyTavernCardJson(content, fileName ?: path)
@@ -432,7 +385,7 @@ object ExternalImportCodec {
                 when {
                     lower.endsWith(".jsonl") || looksLikeSillyTavernJsonl(content) -> parseSillyTavernJsonl(content, name)
                     lower.endsWith(".json") -> parseJsonText(content, name, hintSource)
-                    else -> parseTextOrScript(content, name, hintSource)
+                    else -> parseMarkdownTranscript(content, name)
                 }
             }.getOrNull()
             if (parsed != null && (parsed.items.isNotEmpty() || parsed.importedProviders.isNotEmpty())) {
@@ -540,12 +493,7 @@ object ExternalImportCodec {
             }
         }
 
-        // 9. Chengguang / Interactive Story JSON (`scenes` / `dialogues` / `chapters` + `choices` / `characters`)
-        if (root is JsonObject && isChengguangStoryJson(root)) {
-            return parseChengguangJson(root, fileName)
-        }
-
-        // 10. Claude official export (`conversations.json` array or object with `chat_messages` & `sender`)
+        // 9. Claude official export (`conversations.json` array or object with `chat_messages` & `sender`)
         if (isClaudeExport(root)) {
             return parseClaudeJson(root)
         }
@@ -1215,11 +1163,6 @@ object ExternalImportCodec {
         fileName: String?,
         avatarBytes: ByteArray? = null,
         avatarExt: String = "png",
-        spriteBytes: ByteArray? = null,
-        spriteExt: String = "png",
-        expressionBytes: Map<String, Pair<ByteArray, String>> = emptyMap(),
-        backgroundBytes: ByteArray? = null,
-        backgroundExt: String = "png",
     ): ExternalImportBundle {
         val now = System.currentTimeMillis()
         val baseId = fileName?.substringAfterLast('/')?.substringBeforeLast('.')
@@ -1306,11 +1249,6 @@ object ExternalImportCodec {
                     hasReasoning = false,
                     avatarBytes = avatarBytes,
                     avatarExt = avatarExt,
-                    spriteBytes = spriteBytes,
-                    spriteExt = spriteExt,
-                    expressionBytes = expressionBytes,
-                    backgroundBytes = backgroundBytes,
-                    backgroundExt = backgroundExt,
                     worldbookV4 = worldbookV4,
                 ),
             ),
@@ -2005,401 +1943,7 @@ object ExternalImportCodec {
         return ""
     }
 
-    // ==================== Chengguang (橙光) / Interactive Script Parsers ====================
-
-    private fun isChengguangStoryJson(obj: JsonObject): Boolean =
-        obj["scenes"] is JsonArray ||
-            obj["dialogues"] is JsonArray ||
-            obj["chapters"] is JsonArray ||
-            obj["story_nodes"] is JsonArray ||
-            (obj["characters"] is JsonArray && (obj.containsKey("plot") || obj.containsKey("script") || obj.containsKey("nodes")))
-
-    private fun parseChengguangJson(root: JsonObject, fileName: String?): ExternalImportBundle {
-        val now = System.currentTimeMillis()
-        val title = (root.strOrNull("title") ?: root.strOrNull("name") ?: fileName?.substringAfterLast('/')?.substringBeforeLast('.'))
-            .orEmpty().trim().ifBlank { "橙光互动剧本" }
-        val baseId = (root.strOrNull("id") ?: title.hashCode().toUInt().toString(16))
-        val convId = "cg_$baseId"
-        val worldview = (root.strOrNull("worldview") ?: root.strOrNull("synopsis") ?: root.strOrNull("description")).orEmpty().trim()
-
-        val cast = root.arrOrNull("characters")?.mapIndexedNotNull { idx, elem ->
-            when (elem) {
-                is JsonPrimitive -> elem.takeUnless { it is JsonNull }?.contentOrNull?.takeIf { it.isNotBlank() }?.let { n ->
-                    RpCharacter(id = "${convId}_c$idx", name = n, role = "companion", affinity = 20)
-                }
-                is JsonObject -> {
-                    val name = elem.strOrNull("name")?.trim().orEmpty()
-                    if (name.isEmpty()) null
-                    else RpCharacter(
-                        id = "${convId}_c$idx",
-                        name = name,
-                        role = elem.strOrNull("role") ?: "companion",
-                        personality = (elem.strOrNull("personality") ?: elem.strOrNull("desc")).orEmpty(),
-                        background = elem.strOrNull("background").orEmpty(),
-                        affinity = elem.intOrNull("affinity") ?: 20,
-                    )
-                }
-                else -> null
-            }
-        }.orEmpty()
-
-        val extractedCastNames = LinkedHashSet<String>(cast.map { it.name })
-        val messages = ArrayList<ChatMessage>()
-        var lastChoices: List<RpChoice> = emptyList()
-        var firstSceneName = ""
-
-        val sceneArray = root.arrOrNull("scenes")
-            ?: root.arrOrNull("chapters")
-            ?: root.arrOrNull("story_nodes")
-
-        if (sceneArray != null && sceneArray.isNotEmpty()) {
-            sceneArray.forEachIndexed { sIdx, sElem ->
-                val sObj = sElem as? JsonObject ?: return@forEachIndexed
-                val sTitle = (sObj.strOrNull("title") ?: sObj.strOrNull("name") ?: sObj.strOrNull("scene")).orEmpty().trim()
-                if (firstSceneName.isBlank() && sTitle.isNotBlank()) firstSceneName = sTitle
-                val sb = StringBuilder()
-                if (sTitle.isNotBlank()) sb.appendLine("### $sTitle\n")
-
-                val directText = (sObj.strOrNull("narration") ?: sObj.strOrNull("content") ?: sObj.strOrNull("text")).orEmpty().trim()
-                if (directText.isNotEmpty()) sb.appendLine(directText)
-
-                val lines = sObj.arrOrNull("dialogues") ?: sObj.arrOrNull("lines")
-                lines?.forEach { lElem ->
-                    val lObj = lElem as? JsonObject
-                    if (lObj != null) {
-                        val sp = (lObj.strOrNull("speaker") ?: lObj.strOrNull("character") ?: lObj.strOrNull("name")).orEmpty().trim()
-                        val txt = (lObj.strOrNull("text") ?: lObj.strOrNull("content") ?: lObj.strOrNull("line")).orEmpty().trim()
-                        if (txt.isNotEmpty()) {
-                            if (sp.isNotEmpty()) {
-                                if (sp != "旁白" && sp != "系统") extractedCastNames.add(sp)
-                                sb.appendLine("**$sp**：$txt")
-                            } else {
-                                sb.appendLine(txt)
-                            }
-                        }
-                    } else if (lElem is JsonPrimitive && lElem !is JsonNull && !lElem.contentOrNull.isNullOrBlank()) {
-                        sb.appendLine(lElem.content)
-                    }
-                }
-
-                val choices = parseJsonChoices(sObj.arrOrNull("choices") ?: sObj.arrOrNull("options"), "${convId}_s${sIdx}")
-                if (choices.isNotEmpty()) lastChoices = choices
-
-                val body = sb.toString().trim()
-                if (body.isNotEmpty()) {
-                    messages.add(
-                        ChatMessage(
-                            id = "${convId}_s$sIdx",
-                            conversationId = convId,
-                            role = "assistant",
-                            content = body,
-                            createdAt = now + sIdx * 1000L,
-                            seq = messages.size + 1,
-                            rpChoices = choices,
-                            status = "done",
-                            tokenEstimate = ContextBuilder.estimateMessageTokens(body),
-                        ),
-                    )
-                }
-            }
-        } else if (root["dialogues"] is JsonArray) {
-            val sb = StringBuilder()
-            (root["dialogues"] as JsonArray).forEach { dElem ->
-                val dObj = dElem as? JsonObject ?: return@forEach
-                val sp = (dObj.strOrNull("speaker") ?: dObj.strOrNull("character")).orEmpty().trim()
-                val txt = (dObj.strOrNull("text") ?: dObj.strOrNull("content")).orEmpty().trim()
-                if (txt.isNotEmpty()) {
-                    if (sp.isNotEmpty()) {
-                        if (sp != "旁白") extractedCastNames.add(sp)
-                        sb.appendLine("**$sp**：$txt")
-                    } else {
-                        sb.appendLine(txt)
-                    }
-                }
-            }
-            lastChoices = parseJsonChoices(root.arrOrNull("choices") ?: root.arrOrNull("options"), convId)
-            val body = sb.toString().trim()
-            if (body.isNotEmpty()) {
-                messages.add(
-                    ChatMessage(
-                        id = "${convId}_m1",
-                        conversationId = convId,
-                        role = "assistant",
-                        content = body,
-                        createdAt = now,
-                        seq = 1,
-                        rpChoices = lastChoices,
-                        status = "done",
-                        tokenEstimate = ContextBuilder.estimateMessageTokens(body),
-                    ),
-                )
-            }
-        }
-
-        if (messages.isEmpty()) throw IllegalArgumentException("橙光剧本 JSON 中未解析到剧情内容")
-
-        val finalCast = cast.ifEmpty {
-            extractedCastNames.take(6).mapIndexed { idx, name ->
-                RpCharacter(id = "${convId}_cast_$idx", name = name, role = "companion", affinity = 20)
-            }
-        }
-        val rp = RpConfig(
-            title = title,
-            worldview = worldview.ifBlank { messages.first().content.take(180) },
-            cast = finalCast,
-            state = RpGameState(scene = firstSceneName.ifBlank { title }),
-            pendingChoices = lastChoices,
-            cardSource = "chengguang_json",
-        )
-        return ExternalImportBundle(
-            source = ExternalImportSource.CHENGGUANG,
-            sourceFormat = "chengguang_json",
-            items = listOf(
-                ExternalImportedItem(
-                    source = ExternalImportSource.CHENGGUANG,
-                    sourceId = baseId,
-                    conversation = ChatConversation(
-                        id = convId,
-                        title = title,
-                        mode = ConversationMode.rp,
-                        rp = rp,
-                        createdAt = now,
-                        updatedAt = now,
-                    ),
-                    messages = messages,
-                ),
-            ),
-        )
-    }
-
-    private fun parseJsonChoices(arr: JsonArray?, prefix: String): List<RpChoice> {
-        if (arr == null || arr.isEmpty()) return emptyList()
-        return arr.mapIndexedNotNull { idx, elem ->
-            when (elem) {
-                is JsonPrimitive -> elem.takeUnless { it is JsonNull }?.contentOrNull?.trim()?.takeIf { it.isNotEmpty() }?.let { txt ->
-                    RpChoice(id = "${prefix}_ch$idx", label = txt, actionText = txt)
-                }
-                is JsonObject -> {
-                    val label = (elem.strOrNull("label") ?: elem.strOrNull("text") ?: elem.strOrNull("title")).orEmpty().trim()
-                    if (label.isEmpty()) null
-                    else RpChoice(
-                        id = "${prefix}_ch$idx",
-                        label = label,
-                        actionText = elem.strOrNull("actionText")?.takeIf { it.isNotBlank() } ?: label,
-                    )
-                }
-                else -> null
-            }
-        }
-    }
-
-    private fun parseTextOrScript(
-        text: String,
-        fileName: String?,
-        hintSource: ExternalImportSource?,
-    ): ExternalImportBundle {
-        val hasMdDialogue = text.lineSequence().count { MD_USER_HEADING_RE.matches(it.trim()) || MD_ASSISTANT_HEADING_RE.matches(it.trim()) } >= 2
-        if (hintSource != ExternalImportSource.CHENGGUANG && hasMdDialogue) {
-            return parseMarkdownTranscript(text, fileName)
-        }
-        return parseChengguangScriptText(text, fileName, preferNovel = false)
-    }
-
-    private fun parseChengguangScriptText(
-        rawText: String,
-        titleHint: String?,
-        preferNovel: Boolean,
-    ): ExternalImportBundle {
-        val now = System.currentTimeMillis()
-        val lines = rawText.replace("\r\n", "\n").split("\n")
-        val firstNonBlank = lines.firstOrNull { it.isNotBlank() }?.trim().orEmpty()
-        val firstHeading = when {
-            firstNonBlank.startsWith("# ") -> firstNonBlank.removePrefix("# ").trim()
-            firstNonBlank.startsWith("《") && firstNonBlank.endsWith("》") && firstNonBlank.length in 3..32 ->
-                firstNonBlank.removePrefix("《").removeSuffix("》").trim()
-            else -> lines.firstOrNull { it.trim().startsWith("# ") }?.trim()?.removePrefix("# ")?.trim()
-        }
-        val title = firstHeading?.takeIf { it.isNotBlank() }
-            ?: titleHint?.substringAfterLast('/')?.substringBeforeLast('.')?.trim()?.takeIf { it.isNotBlank() }
-            ?: "橙光互动剧本"
-        val baseId = (title + rawText.take(120)).hashCode().toUInt().toString(16)
-        val convId = "cg_txt_$baseId"
-
-        val castNames = LinkedHashSet<String>()
-        val extractedChoices = ArrayList<RpChoice>()
-        val chapters = ArrayList<Pair<String, StringBuilder>>()
-        var currentChapterTitle = "第一章 开篇"
-        var currentBuf = StringBuilder()
-        var inChoiceBlock = false
-
-        fun flushChapter() {
-            val body = currentBuf.toString().trim()
-            if (body.isNotEmpty()) {
-                chapters.add(currentChapterTitle to StringBuilder(body))
-            }
-            currentBuf = StringBuilder()
-        }
-
-        lines.forEach { rawLine ->
-            val trimmed = rawLine.trim()
-            if (trimmed.isEmpty()) {
-                inChoiceBlock = false
-                if (currentBuf.isNotEmpty()) currentBuf.appendLine()
-                return@forEach
-            }
-            if (trimmed == firstNonBlank && (trimmed.startsWith("# ") || (trimmed.startsWith("《") && trimmed.endsWith("》") && trimmed.length in 3..32))) {
-                return@forEach
-            }
-            val chMatch = CHAPTER_HEADING_RE.matchEntire(trimmed)
-            if (chMatch != null) {
-                inChoiceBlock = false
-                flushChapter()
-                currentChapterTitle = chMatch.groupValues[1].trim()
-                return@forEach
-            }
-            if (CG_CHOICE_HEADER_RE.matches(trimmed)) {
-                inChoiceBlock = true
-                return@forEach
-            }
-            val choiceMatch = CHOICE_LINE_RE.matchEntire(trimmed)
-            val isExplicitChoice = choiceMatch != null && (
-                trimmed.startsWith("选项") ||
-                    trimmed.startsWith("分支") ||
-                    trimmed.startsWith("- 选项") ||
-                    trimmed.startsWith("- 分支") ||
-                    CG_LETTER_CHOICE_RE.matches(trimmed)
-                )
-            if (isExplicitChoice) {
-                val label = choiceMatch!!.groupValues[1].trim()
-                if (label.isNotEmpty()) {
-                    extractedChoices.add(RpChoice(id = "${convId}_c${extractedChoices.size}", label = label, actionText = label))
-                }
-                return@forEach
-            }
-            if (inChoiceBlock) {
-                val numMatch = CG_NUMBERED_OR_BULLET_CHOICE_RE.matchEntire(trimmed)
-                if (numMatch != null) {
-                    val label = numMatch.groupValues[1].trim()
-                    if (label.isNotEmpty()) {
-                        extractedChoices.add(RpChoice(id = "${convId}_c${extractedChoices.size}", label = label, actionText = label))
-                    }
-                    return@forEach
-                }
-                inChoiceBlock = false
-            }
-            val brMatch = SPEAKER_BRACKET_RE.matchEntire(trimmed)
-            if (brMatch != null) {
-                val speaker = brMatch.groupValues[1].trim()
-                val speech = brMatch.groupValues[2].trim()
-                if (speaker != "旁白" && speaker != "系统" && speaker != "选项") {
-                    castNames.add(speaker)
-                }
-                currentBuf.appendLine("**$speaker**：$speech")
-                return@forEach
-            }
-            val colonMatch = SPEAKER_COLON_RE.matchEntire(trimmed)
-            if (colonMatch != null) {
-                val speaker = colonMatch.groupValues[1].trim()
-                val speech = colonMatch.groupValues[2].trim()
-                if (speaker !in setOf("旁白", "系统", "场景", "时间", "地点", "选项", "分支", "提示")) {
-                    castNames.add(speaker)
-                }
-                currentBuf.appendLine("**$speaker**：$speech")
-                return@forEach
-            }
-            currentBuf.appendLine(trimmed)
-        }
-        flushChapter()
-
-        if (chapters.isEmpty()) throw IllegalArgumentException("未解析到有效剧情正文")
-
-        val messages = ArrayList<ChatMessage>()
-        val novelChapters = ArrayList<NovelChapter>()
-        chapters.forEachIndexed { idx, (chTitle, bodyBuf) ->
-            val body = bodyBuf.toString().trim()
-            val isLast = idx == chapters.lastIndex
-            val msgSeq = idx + 1
-            messages.add(
-                ChatMessage(
-                    id = "${convId}_ch$idx",
-                    conversationId = convId,
-                    role = "assistant",
-                    content = if (chapters.size > 1) "### $chTitle\n\n$body" else body,
-                    createdAt = now + idx * 1000L,
-                    seq = msgSeq,
-                    rpChoices = if (isLast) extractedChoices else emptyList(),
-                    novelChoices = if (isLast) extractedChoices.map { it.label } else emptyList(),
-                    status = "done",
-                    tokenEstimate = ContextBuilder.estimateMessageTokens(body),
-                ),
-            )
-            novelChapters.add(
-                NovelChapter(
-                    id = "${convId}_nc$idx",
-                    conversationId = convId,
-                    order = idx + 1,
-                    title = chTitle,
-                    status = if (isLast) "writing" else "done",
-                    startSeq = msgSeq,
-                    endSeq = if (isLast) null else msgSeq,
-                    wordCount = body.count { !it.isWhitespace() },
-                    createdAt = now + idx * 1000L,
-                    updatedAt = now + idx * 1000L,
-                ),
-            )
-        }
-
-        val useNovelMode = preferNovel || (chapters.size >= 2 && castNames.isEmpty() && extractedChoices.isEmpty())
-        val conv = if (useNovelMode) {
-            ChatConversation(
-                id = convId,
-                title = if (title.startsWith("《")) title else "《$title》",
-                mode = ConversationMode.novel,
-                novel = NovelConfig(
-                    title = title,
-                    synopsis = chapters.first().second.toString().take(160),
-                    genre = "导入剧本",
-                    activeChapterId = novelChapters.last().id,
-                    pendingChoices = extractedChoices.map { it.label },
-                ),
-                createdAt = now,
-                updatedAt = now,
-            )
-        } else {
-            val cast = castNames.take(8).mapIndexed { idx, name ->
-                RpCharacter(id = "${convId}_npc$idx", name = name, role = "companion", affinity = 20)
-            }
-            ChatConversation(
-                id = convId,
-                title = title,
-                mode = ConversationMode.rp,
-                rp = RpConfig(
-                    title = title,
-                    worldview = chapters.first().second.toString().take(200),
-                    cast = cast,
-                    state = RpGameState(scene = chapters.first().first),
-                    pendingChoices = extractedChoices,
-                    cardSource = "chengguang_script",
-                ),
-                createdAt = now,
-                updatedAt = now,
-            )
-        }
-
-        return ExternalImportBundle(
-            source = ExternalImportSource.CHENGGUANG,
-            sourceFormat = "chengguang_text",
-            items = listOf(
-                ExternalImportedItem(
-                    source = ExternalImportSource.CHENGGUANG,
-                    sourceId = baseId,
-                    conversation = conv,
-                    messages = messages,
-                    novelChapters = novelChapters,
-                ),
-            ),
-        )
-    }
+    // ==================== Markdown Transcript Parser ====================
 
     private fun parseMarkdownTranscript(rawText: String, fileName: String?): ExternalImportBundle {
         val now = System.currentTimeMillis()

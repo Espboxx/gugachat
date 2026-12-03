@@ -410,7 +410,7 @@ fun CharactersHubTab(
 
             items(items = filteredPresets, key = { "preset_${it.id}" }) { preset ->
                 val presetCoverModel = remember(preset.id) {
-                    LocalMediaPathResolver.resolveImageModel(ctx, preset.primarySpritePath)
+                    LocalMediaPathResolver.resolveImageModel(ctx, preset.primaryAvatarPath)
                 }
                 CharacterPosterCard(
                     title = preset.name,
@@ -878,7 +878,7 @@ internal fun CharacterCardLaunchSheet(
                             val coverModel = remember(cardTarget?.avatarPath, cardTarget?.spritePath, presetTarget?.id) {
                                 LocalMediaPathResolver.resolveImageModel(
                                     ctx,
-                                    cardTarget?.avatarPath ?: cardTarget?.spritePath ?: presetTarget?.primarySpritePath,
+                                    cardTarget?.avatarPath ?: cardTarget?.spritePath ?: presetTarget?.primaryAvatarPath,
                                 )
                             }
                             val grad = if (cardTarget != null) resolveCardGradient(cardTarget.id)
@@ -935,8 +935,7 @@ internal fun CharacterCardLaunchSheet(
                                             onClick = {
                                                 val cast = decodeJsonList<RpCharacter>(cardTarget.castJson)
                                                 val lead = cast.firstOrNull { !it.isPlayer }
-                                                val descHint = lead?.appearancePrompt?.ifBlank { null }
-                                                    ?: lead?.appearance?.ifBlank { null }
+                                                val descHint = lead?.appearance?.ifBlank { null }
                                                     ?: cardTarget.description.take(180)
                                                 val prompt = buildString {
                                                     append("character portrait, detailed illustration, ")
@@ -957,7 +956,7 @@ internal fun CharacterCardLaunchSheet(
                                                 modifier = Modifier.size(14.dp),
                                             )
                                             Spacer(Modifier.width(4.dp))
-                                            Text(if (isZh) "✨ AI 补立绘" else "✨ AI Portrait", fontSize = 12.sp)
+                                            Text(if (isZh) "✨ AI 补封面" else "✨ AI Cover", fontSize = 12.sp)
                                         }
 
                                         GuButton(

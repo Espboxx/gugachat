@@ -58,6 +58,7 @@ class AssetEntitiesMigrationSqlTest {
         assertEquals(card, AppJson.decodeFromString(CharacterCardEntity.serializer(), AppJson.encodeToString(CharacterCardEntity.serializer(), card)))
         val minimalCard = AppJson.decodeFromString(CharacterCardEntity.serializer(), """{"id":"card-min"}""")
         assertEquals("card-min", minimalCard.id)
+        assertEquals("tavern", minimalCard.playStyle)
         assertEquals(4, minimalCard.depthPromptDepth)
         assertEquals("system", minimalCard.depthPromptRole)
 
@@ -133,7 +134,7 @@ class AssetEntitiesMigrationSqlTest {
 
         val preset = PromptPresetEntity(
             id = "preset-1",
-            name = "沉浸式剧场预设",
+            name = "沉浸式叙事预设",
             sourceFormat = "sillytavern",
             blocksJson = AppJson.encodeToString(
                 kotlinx.serialization.builtins.ListSerializer(PromptPresetBlock.serializer()),

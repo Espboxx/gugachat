@@ -1,6 +1,12 @@
 package com.gugachat.app.domain.chat
 
+import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.descriptors.PrimitiveKind
+import kotlinx.serialization.descriptors.PrimitiveSerialDescriptor
+import kotlinx.serialization.descriptors.SerialDescriptor
+import kotlinx.serialization.encoding.Decoder
+import kotlinx.serialization.encoding.Encoder
 
 @Serializable
 enum class ConversationMode {
@@ -124,9 +130,23 @@ data class NovelStatusHud(
     val foreshadows: List<String> = emptyList(),
 )
 
-@Serializable
+object RpPlayStyleSerializer : KSerializer<RpPlayStyle> {
+    override val descriptor: SerialDescriptor =
+        PrimitiveSerialDescriptor("com.gugachat.app.domain.chat.RpPlayStyle", PrimitiveKind.STRING)
+
+    override fun serialize(encoder: Encoder, value: RpPlayStyle) {
+        encoder.encodeString(value.name)
+    }
+
+    override fun deserialize(decoder: Decoder): RpPlayStyle =
+        when (decoder.decodeString().trim().lowercase()) {
+            "trpg" -> RpPlayStyle.trpg
+            else -> RpPlayStyle.tavern
+        }
+}
+
+@Serializable(with = RpPlayStyleSerializer::class)
 enum class RpPlayStyle {
-    chengguang,
     tavern,
     trpg,
 }
@@ -163,30 +183,12 @@ data class RpRegexScript(
 )
 
 @Serializable
-data class RpCgRecord(
-    val id: String,
-    val title: String,
-    val caption: String = "",
-    val imagePath: String,
-    val scene: String = "",
-    val characterNames: List<String> = emptyList(),
-    val unlockedAt: Long = 0L,
-    val turnSeq: Int = 0,
-)
-
-@Serializable
 data class RpVisualTheme(
-    val dialogStyle: String = "glass", // "glass" | "classic_vn" | "minimal" | "cyber" | "parchment"
-    val dialogOpacity: Float = 0.86f,
-    val backdropDim: Float = 0.35f,
-    val fontSizeSp: Float = 15.5f,
+    val accentHex: String = "#D9A441",
+    val fontSizeSp: Float = 15f,
     val useSerif: Boolean = false,
-    val accentHex: String = "",
-    val spriteLayout: String = "stage", // "stage" | "portrait_card" | "hidden"
-    val spriteHeightRatio: Float = 0.44f,
-    val showNameplate: Boolean = true,
     val showTurnDeltas: Boolean = true,
-    val showCustomStatusWidget: Boolean = false,
+    val showCustomStatusWidget: Boolean = true,
     val customStatusHtml: String = "",
     val customCss: String = "",
 )
@@ -211,12 +213,6 @@ data class RpCharacter(
     val secret: String = "",
     val avatarPath: String? = null,
     val inScene: Boolean = true,
-    val spritePath: String? = null,
-    val expressionSprites: Map<String, String> = emptyMap(),
-    val stageSlot: String = "auto", // "left" | "center" | "right" | "auto"
-    val spriteScale: Float = 1.0f,
-    val spriteOffsetY: Float = 0f,
-    val appearancePrompt: String = "",
 )
 
 @Serializable
@@ -237,11 +233,8 @@ data class RpGameState(
     val chapterTitle: String = "",
     val actNumber: Int = 1,
     val mood: String = "",
-    val sceneImagePath: String? = null,
     val turnDeltas: List<RpTurnDelta> = emptyList(),
     val unlockedEndings: List<RpEndingRecord> = emptyList(),
-    val unlockedCgs: List<RpCgRecord> = emptyList(),
-    val activeCgId: String? = null,
 )
 
 @Serializable
@@ -464,8 +457,7 @@ data class RpConfig(
     val pendingChoices: List<RpChoice> = emptyList(),
     val greeting: String = "",
     val cardSource: String? = null,
-    val playStyle: RpPlayStyle = RpPlayStyle.chengguang,
-    val theaterMode: Boolean = false,
+    val playStyle: RpPlayStyle = RpPlayStyle.tavern,
     val alternateGreetings: List<String> = emptyList(),
     val mesExample: String = "",
     val postHistoryInstructions: String = "",

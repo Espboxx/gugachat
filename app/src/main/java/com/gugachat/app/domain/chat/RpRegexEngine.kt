@@ -421,10 +421,10 @@ object RpRegexEngine {
         ),
         RpStatusWidgetTemplate(
             id = "romance_diary",
-            zhName = "心动恋爱手账卡",
-            enName = "Romance Diary Card",
-            zhDesc = "暖粉橙光手账风：展示攻略对象心情、心动好感进度、关系阶段与赠礼/互动按钮",
-            enDesc = "Warm blush-pink Chengguang romance diary with mood, heart gauge, tier & interactive triggers",
+            zhName = "手账恋爱状态栏",
+            enName = "Romance Diary",
+            zhDesc = "暖粉手账风：展示攻略对象心情、心动好感进度、关系阶段与赠礼/互动按钮",
+            enDesc = "Warm blush-pink romance diary with mood, heart gauge, tier & interactive triggers",
             html = """
 <style>
 .rm-card{border-radius:18px;padding:13px 14px;background:linear-gradient(145deg,rgba(255,241,245,0.96),rgba(255,228,236,0.92));border:1px solid rgba(244,114,182,0.38);color:#4a1d32;box-shadow:0 6px 18px rgba(244,114,182,0.14);}
@@ -898,11 +898,9 @@ object RpRegexEngine {
                     put("tierZh", tier.zhLabel)
                     put("tierEn", tier.enLabel)
                     put("mood", c.mood)
-                    put("expression", RpEngine.resolveExpressionKey(c.mood))
                     put("status", c.status)
                     put("inScene", c.inScene)
                     put("isPlayer", c.isPlayer)
-                    put("stageSlot", c.stageSlot)
                 },
             )
         }

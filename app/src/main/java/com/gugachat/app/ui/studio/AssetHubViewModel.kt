@@ -311,7 +311,7 @@ class AssetHubViewModel(private val container: AppContainer) : ViewModel() {
         personality: String,
         scenario: String,
         firstMes: String,
-        playStyle: RpPlayStyle = RpPlayStyle.chengguang,
+        playStyle: RpPlayStyle = RpPlayStyle.tavern,
         tags: List<String> = emptyList(),
     ) {
         val cleanName = name.trim()
@@ -327,7 +327,6 @@ class AssetHubViewModel(private val container: AppContainer) : ViewModel() {
                 personality = personality.trim(),
                 background = description.trim(),
                 inScene = true,
-                stageSlot = "center",
             )
             val card = CharacterCardEntity(
                 id = cardId,
@@ -376,7 +375,7 @@ class AssetHubViewModel(private val container: AppContainer) : ViewModel() {
                     val leadIdx = existingCast.indexOfFirst { !it.isPlayer }.takeIf { it >= 0 } ?: 0
                     val nextCast = if (existingCast.isNotEmpty()) {
                         existingCast.mapIndexed { idx, ch ->
-                            if (idx == leadIdx) ch.copy(avatarPath = relPath, spritePath = relPath) else ch
+                            if (idx == leadIdx) ch.copy(avatarPath = relPath) else ch
                         }
                     } else {
                         listOf(
@@ -387,28 +386,25 @@ class AssetHubViewModel(private val container: AppContainer) : ViewModel() {
                                 background = card.description,
                                 personality = card.personality,
                                 avatarPath = relPath,
-                                spritePath = relPath,
-                                stageSlot = "center",
                             ),
                         )
                     }
                     assetDao.upsertCharacterCard(
                         card.copy(
                             avatarPath = relPath,
-                            spritePath = relPath,
                             castJson = AppJson.encodeToString(nextCast),
                             updatedAt = System.currentTimeMillis(),
                         ),
                     )
                 }
                 container.toastController.show(
-                    if (isZh) "已将 AI 立绘绑定到角色卡" else "Portrait attached to character card",
+                    if (isZh) "已将 AI 封面绑定到角色卡" else "Cover attached to character card",
                 )
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Throwable) {
                 container.toastController.show(
-                    e.message ?: if (isZh) "立绘保存失败" else "Failed to attach portrait",
+                    e.message ?: if (isZh) "封面保存失败" else "Failed to attach cover",
                     isError = true,
                 )
             }

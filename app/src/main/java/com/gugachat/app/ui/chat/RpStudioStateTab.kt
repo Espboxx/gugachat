@@ -1,26 +1,20 @@
 package com.gugachat.app.ui.chat
 
 import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.foundation.BorderStroke
-import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
-import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
-import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
@@ -28,17 +22,12 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.CallSplit
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.BookmarkAdd
 import androidx.compose.material.icons.filled.CheckCircleOutline
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.Collections
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.Image
-import androidx.compose.material.icons.filled.Landscape
 import androidx.compose.material.icons.filled.Restore
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.HorizontalDivider
@@ -54,23 +43,15 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.alpha
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.layout.ContentScale
-import androidx.compose.ui.platform.LocalContext
-import com.gugachat.app.core.storage.LocalMediaPathResolver
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
-import coil.compose.rememberAsyncImagePainter
 import com.gugachat.app.core.i18n.AppLanguage
 import com.gugachat.app.core.i18n.LocalAppStrings
 import com.gugachat.app.core.i18n.fmt
@@ -87,7 +68,6 @@ import com.gugachat.app.core.theme.GuMetaText
 import com.gugachat.app.core.theme.GuSectionHeader
 import com.gugachat.app.core.theme.GuTextField
 import com.gugachat.app.core.theme.LocalAppTheme
-import com.gugachat.app.domain.chat.RpCgRecord
 import com.gugachat.app.domain.chat.RpConfig
 import com.gugachat.app.domain.chat.RpGameState
 import com.gugachat.app.domain.chat.RpSaveSlot
@@ -98,7 +78,6 @@ internal fun RpStateAndArchiveSection(
     rp: RpConfig,
     saveSlots: List<RpSaveSlot>,
     isStreaming: Boolean = false,
-    isGeneratingArt: Boolean,
     modifier: Modifier = Modifier,
     onUpdateState: ((RpGameState) -> RpGameState) -> Unit,
     onCreateSaveSlot: (name: String, note: String) -> Unit,
@@ -106,17 +85,10 @@ internal fun RpStateAndArchiveSection(
     onBranchSaveSlot: (RpSaveSlot) -> Unit,
     onOverwriteSaveSlot: (String) -> Unit,
     onDeleteSaveSlot: (String) -> Unit,
-    onGenerateSceneCg: () -> Unit,
-    onPickCgFromAlbum: () -> Unit,
-    onSaveCurrentSceneAsCg: () -> Unit,
-    onOpenCgDetail: (RpCgRecord) -> Unit,
-    studioArtModelState: StudioArtModelUiState = StudioArtModelUiState(),
-    onConfigureArtModel: (() -> Unit)? = null,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
     val c = theme.colors
-    val ctx = LocalContext.current
     val isZh = strings.language == AppLanguage.ZH
 
     // Inline Scene & Act editor state (replaces RpVitalsEditorDialog)
@@ -862,146 +834,7 @@ internal fun RpStateAndArchiveSection(
             }
         }
 
-        // 5. CG Gallery & Unlocked Endings
-        GuSectionHeader(
-            title = strings.rp.cgGalleryTitle,
-            trailing = { GuBadge("${rp.state.unlockedCgs.size}", variant = GuBadgeVariant.BLUE) },
-        )
-        GuCard(modifier = Modifier.fillMaxWidth()) {
-            if (onConfigureArtModel != null) {
-                StudioArtModelStatusRow(
-                    state = studioArtModelState,
-                    onConfigure = onConfigureArtModel,
-                )
-                Spacer(Modifier.height(10.dp))
-            }
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(8.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                GuButton(
-                    onClick = onGenerateSceneCg,
-                    enabled = !isGeneratingArt,
-                    compact = true,
-                    variant = GuButtonVariant.HONEY,
-                    modifier = Modifier.heightIn(min = 34.dp),
-                ) {
-                    Icon(Icons.Default.AutoAwesome, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.rp.aiGenSceneCgBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-                GuButton(
-                    onClick = onPickCgFromAlbum,
-                    compact = true,
-                    variant = GuButtonVariant.SUBTLE,
-                    modifier = Modifier.heightIn(min = 34.dp),
-                ) {
-                    Icon(Icons.Default.Image, contentDescription = null, modifier = Modifier.size(14.dp))
-                    Spacer(Modifier.width(4.dp))
-                    Text(strings.rp.cgAddFromAlbumBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                }
-                if (!rp.state.sceneImagePath.isNullOrBlank()) {
-                    GuButton(
-                        onClick = onSaveCurrentSceneAsCg,
-                        compact = true,
-                        variant = GuButtonVariant.SECONDARY,
-                        modifier = Modifier.heightIn(min = 34.dp),
-                    ) {
-                        Icon(Icons.Default.BookmarkAdd, contentDescription = null, modifier = Modifier.size(14.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(strings.rp.cgSaveCurrentSceneBtn, fontSize = 11.5.sp, fontWeight = FontWeight.SemiBold)
-                    }
-                }
-            }
-            Spacer(Modifier.height(10.dp))
-            if (rp.state.unlockedCgs.isEmpty()) {
-                GuEmptyState(title = strings.rp.cgGalleryEmpty, icon = Icons.Default.Collections)
-            } else {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    rp.state.unlockedCgs.chunked(2).forEach { pair ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp),
-                        ) {
-                            pair.forEach { cg ->
-                                val isActive = cg.id == rp.state.activeCgId
-                                val cgFile = remember(cg.imagePath) {
-                                    LocalMediaPathResolver.resolveFile(ctx.applicationContext.filesDir.absolutePath, cg.imagePath)
-                                        ?.takeIf { it.isFile }
-                                }
-                                Surface(
-                                    onClick = { onOpenCgDetail(cg) },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(14.dp),
-                                    color = c.surfaceSoft,
-                                    border = if (isActive) BorderStroke(1.5.dp, c.primary) else null,
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .fillMaxWidth()
-                                            .height(120.dp)
-                                            .background(c.surfaceSoft),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (cgFile != null) {
-                                            Image(
-                                                painter = rememberAsyncImagePainter(cgFile),
-                                                contentDescription = cg.title,
-                                                contentScale = ContentScale.Crop,
-                                                modifier = Modifier.fillMaxSize(),
-                                            )
-                                        } else {
-                                            Icon(Icons.Default.Landscape, contentDescription = null, tint = c.muted, modifier = Modifier.size(26.dp))
-                                        }
-                                        Box(
-                                            modifier = Modifier
-                                                .fillMaxSize()
-                                                .background(
-                                                    Brush.verticalGradient(
-                                                        0.0f to Color.Transparent,
-                                                        0.5f to Color.Transparent,
-                                                        1.0f to Color(0xD90A0D14),
-                                                    ),
-                                                ),
-                                        )
-                                        if (isActive) {
-                                            Surface(
-                                                modifier = Modifier
-                                                    .align(Alignment.TopStart)
-                                                    .padding(7.dp),
-                                                shape = RoundedCornerShape(999.dp),
-                                                color = c.primary,
-                                            ) {
-                                                Text(
-                                                    text = if (isZh) "当前" else "Active",
-                                                    color = Color.White,
-                                                    fontSize = 10.sp,
-                                                    fontWeight = FontWeight.SemiBold,
-                                                    modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp),
-                                                )
-                                            }
-                                        }
-                                        Text(
-                                            text = cg.title,
-                                            color = Color(0xFFFDF8EE),
-                                            fontSize = 12.sp,
-                                            fontWeight = FontWeight.SemiBold,
-                                            maxLines = 1,
-                                            overflow = TextOverflow.Ellipsis,
-                                            modifier = Modifier
-                                                .align(Alignment.BottomStart)
-                                                .padding(horizontal = 9.dp, vertical = 7.dp),
-                                        )
-                                    }
-                                }
-                            }
-                            if (pair.size == 1) Spacer(Modifier.weight(1f))
-                        }
-                    }
-                }
-            }
-        }
-
+        // 5. Unlocked Endings
         GuSectionHeader(
             title = strings.rp.endingsTitle,
             trailing = { GuBadge("${rp.state.unlockedEndings.size}", variant = GuBadgeVariant.HONEY) },
@@ -1024,115 +857,3 @@ internal fun RpStateAndArchiveSection(
         }
     }
 }
-
-// ==================== Push/Pop Subpage 2: CG Viewer (Replaces RpCgLightboxDialog) ====================
-
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-internal fun RpCgViewerSubpage(
-    cg: RpCgRecord,
-    isActive: Boolean,
-    onBack: () -> Unit,
-    onApplyAsScene: () -> Unit,
-    onDelete: () -> Unit,
-) {
-    val strings = LocalAppStrings.current
-    val c = LocalAppTheme.current.colors
-    val ctx = LocalContext.current
-    val isZh = strings.language == AppLanguage.ZH
-    var confirmDelete by remember { mutableStateOf(false) }
-
-    val cgFile = remember(cg.imagePath) {
-        LocalMediaPathResolver.resolveFile(ctx.applicationContext.filesDir.absolutePath, cg.imagePath)
-            ?.takeIf { it.isFile }
-    }
-
-    Column(modifier = Modifier.fillMaxSize()) {
-        StudioSubpageTopBar(
-            backLabel = if (isZh) "返回状态" else "State",
-            title = cg.title,
-            onBack = onBack,
-            trailing = {
-                GuButton(
-                    onClick = onApplyAsScene,
-                    enabled = !isActive,
-                    compact = true,
-                    modifier = Modifier.heightIn(min = 34.dp),
-                ) {
-                    Text(
-                        text = if (isActive) (if (isZh) "当前场景" else "Active") else strings.rp.cgSetAsSceneBtn,
-                        fontSize = 11.5.sp,
-                        fontWeight = FontWeight.SemiBold,
-                    )
-                }
-            },
-        )
-
-        Column(
-            modifier = Modifier
-                .fillMaxWidth()
-                .weight(1f)
-                .verticalScroll(rememberScrollState())
-                .padding(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
-        ) {
-            Box(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(340.dp)
-                    .clip(RoundedCornerShape(16.dp))
-                    .background(Color(0xFF0E1320)),
-                contentAlignment = Alignment.Center,
-            ) {
-                if (cgFile != null) {
-                    Image(
-                        painter = rememberAsyncImagePainter(cgFile),
-                        contentDescription = cg.title,
-                        contentScale = ContentScale.Fit,
-                        modifier = Modifier.fillMaxSize(),
-                    )
-                } else {
-                    Icon(Icons.Default.Landscape, contentDescription = null, tint = c.muted, modifier = Modifier.size(36.dp))
-                }
-            }
-
-            FlowRow(
-                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                verticalArrangement = Arrangement.spacedBy(6.dp),
-            ) {
-                if (isActive) {
-                    GuBadge(if (isZh) "当前场景" else "Active Scene", variant = GuBadgeVariant.EMERALD)
-                }
-                if (cg.scene.isNotBlank()) GuBadge("📍 ${cg.scene}", variant = GuBadgeVariant.NEUTRAL)
-                if (cg.turnSeq > 0) GuBadge("#${cg.turnSeq}", variant = GuBadgeVariant.BLUE)
-                cg.characterNames.forEach { charName -> GuBadge(charName, variant = GuBadgeVariant.HONEY) }
-            }
-
-            if (cg.caption.isNotBlank()) {
-                Text(text = cg.caption, color = c.muted, fontSize = 13.sp, lineHeight = 19.sp)
-            }
-
-            if (confirmDelete) {
-                RpInlineDeleteConfirmStrip(
-                    prompt = strings.rp.cgDeleteConfirm.fmt("title" to cg.title),
-                    confirmText = strings.common.delete,
-                    cancelText = strings.common.cancel,
-                    onConfirm = onDelete,
-                    onCancel = { confirmDelete = false },
-                )
-            } else {
-                GuButton(
-                    onClick = { confirmDelete = true },
-                    variant = GuButtonVariant.SECONDARY,
-                    modifier = Modifier.fillMaxWidth(),
-                ) {
-                    Icon(Icons.Default.Delete, contentDescription = null, tint = c.danger, modifier = Modifier.size(16.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(strings.common.delete, color = c.danger, fontWeight = FontWeight.SemiBold)
-                }
-            }
-        }
-    }
-}
-
-// ==================== Tab 2: 设定 (Worldview + Rules + High-Density Worldbook) ====================

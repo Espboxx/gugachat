@@ -15,13 +15,11 @@ data class RpPresetTemplate(
     val config: RpConfig,
     val starterLore: List<RpStarterLore> = emptyList(),
 ) {
-    val primarySpritePath: String?
+    val primaryAvatarPath: String?
         get() = config.cast
-            .firstOrNull { !it.isPlayer }
-            ?.let { ch ->
-                ch.spritePath?.trim()?.takeIf { it.isNotEmpty() }
-                    ?: ch.avatarPath?.trim()?.takeIf { it.isNotEmpty() }
-            }
+            .firstOrNull { !it.isPlayer && !it.avatarPath.isNullOrBlank() }
+            ?.avatarPath?.trim()
+            ?: config.cast.firstOrNull { !it.avatarPath.isNullOrBlank() }?.avatarPath?.trim()
 }
 
 object RpPresets {
@@ -31,16 +29,15 @@ object RpPresets {
         RpPresetTemplate(
             id = "palace_intrigue",
             name = "凤仪天下 · 深宫权谋",
-            description = "经典橙光深宫剧场：城府/容貌/才情/圣宠四维养成、多结局分支与暗流博弈。",
+            description = "深宫权谋角色扮演：城府/容貌/才情/圣宠四维养成、多结局分支与暗流博弈。",
             config = RpConfig(
                 title = "凤仪天下 · 深宫权谋",
                 worldview = "大宁永安三年，太后垂帘甫歇，年轻帝王萧景珩初掌乾纲。后宫六局暗通朝堂门阀，新晋才人步入朱墙红瓦，一言一行皆关家族荣辱与生死存亡。",
                 systemRules = "以城府、容貌、才情、圣宠与关键人物好感推动多分支剧情与真/好/坏结局（HE/BE/TE/NE）；重要言辞交锋与识破诡计可使用属性门槛或 d20 检定。",
-                narratorStyle = "古典绮丽、含蓄克制的橙光视觉小说笔调，细腻铺陈珠翠声响、烛影摇曳、礼数机锋与眼波流转。",
+                narratorStyle = "古典绮丽、含蓄克制的古风宫廷叙事笔调，细腻铺陈珠翠声响、烛影摇曳、礼数机锋与眼波流转。",
                 playerName = "云疏月",
                 playerPersona = "获罪文臣之后，凭才名入选储秀宫的新晋正七品选侍，外柔内韧、步步为营。",
-                playStyle = RpPlayStyle.chengguang,
-                theaterMode = true,
+                playStyle = RpPlayStyle.tavern,
                 cast = listOf(
                     RpCharacter(
                         id = "npc_xiao",
@@ -57,10 +54,7 @@ object RpPresets {
                         speakingStyle = "言简意赅，喜用反问试探人心，尾音常停在似笑非笑处。",
                         secret = "暗中重查三年前云家冤案，对云疏月入宫既戒备又存一丝愧疚。",
                         inScene = true,
-                        stageSlot = "left",
                         avatarPath = builtinSpriteUri("npc_xiao.webp"),
-                        spritePath = builtinSpriteUri("npc_xiao.webp"),
-                        appearancePrompt = "handsome young Chinese emperor, dark obsidian and gold dragon-embroidered imperial robe, sharp cold phoenix eyes, sculpted features, wearing a black jade thumb ring, regal composed posture",
                     ),
                     RpCharacter(
                         id = "npc_shen",
@@ -77,10 +71,7 @@ object RpPresets {
                         speakingStyle = "笑语温软却字字夹枪带棒，擅长借宫规礼法施压。",
                         secret = "并非真心争宠，只为替兄长稳住西北军饷供给，暗中忌惮太后旧党。",
                         inScene = true,
-                        stageSlot = "right",
                         avatarPath = builtinSpriteUri("npc_shen.webp"),
-                        spritePath = builtinSpriteUri("npc_shen.webp"),
-                        appearancePrompt = "striking noble Chinese imperial consort, crimson brocade palace gown with gold phoenix embroidery, ornate eastern pearl hairpin tassels, poised subtle smile with sharp intelligent eyes",
                     ),
                 ),
                 state = RpGameState(
@@ -148,10 +139,8 @@ object RpPresets {
                     ),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "classic_vn",
                     accentHex = "#C84B5B",
                     useSerif = true,
-                    spriteLayout = "stage",
                     showCustomStatusWidget = true,
                     customStatusHtml = RpRegexEngine.findStatusWidgetTemplate("palace_hud").html,
                 ),
@@ -192,7 +181,6 @@ object RpPresets {
                 playerName = "林深",
                 playerPersona = "刚结束跨城出差、总在雨夜路过旧街区的自由摄影师，包里常背着一台老式胶片机。",
                 playStyle = RpPlayStyle.tavern,
-                theaterMode = false,
                 cast = listOf(
                     RpCharacter(
                         id = "npc_jiang",
@@ -209,10 +197,7 @@ object RpPresets {
                         speakingStyle = "语速不紧不慢，习惯在话尾轻抬眉梢或用酒名打比方，偶尔会突然抛出一句直击人心的温柔真话。",
                         secret = "阁楼抽屉里收着三年前{{user}}曾在旧展馆拍下却未署名的那张海边黑白照片。",
                         inScene = true,
-                        stageSlot = "center",
                         avatarPath = builtinSpriteUri("npc_jiang.webp"),
-                        spritePath = builtinSpriteUri("npc_jiang.webp"),
-                        appearancePrompt = "elegant young Chinese female bartender, loose black silk button-up shirt with rolled sleeves, wavy dark chestnut hair loosely tied up, tiny silver crescent moon necklace, languid warm eyes",
                     ),
                 ),
                 state = RpGameState(
@@ -273,9 +258,7 @@ object RpPresets {
                     ),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "glass",
                     accentHex = "#6B8AFF",
-                    spriteLayout = "stage",
                     customStatusHtml = RpRegexEngine.findStatusWidgetTemplate("tavern_glass").html,
                 ),
                 regexScripts = listOfNotNull(
@@ -335,10 +318,7 @@ object RpPresets {
                         speakingStyle = "条理清晰、偶尔夹杂魔法术语，被夸奖时会不自然地咳嗽转移话题。",
                         secret = "她的铜星盘实际上是黑曜迷宫底层封印的半枚钥匙。",
                         inScene = true,
-                        stageSlot = "right",
                         avatarPath = builtinSpriteUri("npc_lyra.webp"),
-                        spritePath = builtinSpriteUri("npc_lyra.webp"),
-                        appearancePrompt = "young female arcane astronomer mage, short silver hair, bright golden eyes, blue and white star-patterned travel robe, ornate brass astrolabe at waist, confident curious gaze",
                     ),
                     RpCharacter(
                         id = "npc_garrick",
@@ -353,10 +333,7 @@ object RpPresets {
                         status = "忙碌",
                         speakingStyle = "嗓门粗哑爱讨价还价，但谈到旧战友时会忽然严肃。",
                         inScene = true,
-                        stageSlot = "left",
                         avatarPath = builtinSpriteUri("npc_garrick.webp"),
-                        spritePath = builtinSpriteUri("npc_garrick.webp"),
-                        appearancePrompt = "grizzled stout dwarf tavern keeper, thick braided beard, scar across left brow, eyepatch, leather apron over rugged wool tunic, shrewd loyal gaze",
                     ),
                 ),
                 state = RpGameState(
@@ -387,10 +364,8 @@ object RpPresets {
                     RpChoice("c3", "即刻整备出城", "“夜长梦多，立刻打包干粮趁换岗前出西门。”", RpInputKind.speech, tone = "bold"),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "parchment",
                     accentHex = "#D97706",
                     useSerif = true,
-                    spriteLayout = "stage",
                 ),
             ),
             starterLore = listOf(
@@ -437,10 +412,7 @@ object RpPresets {
                         speakingStyle = "句式简短精确，爱用网络协议与倒计时报点。",
                         secret = "冷库里的零号原型备份中藏着她失踪妹妹的残缺记忆扇区。",
                         inScene = true,
-                        stageSlot = "center",
                         avatarPath = builtinSpriteUri("npc_vesper.webp"),
-                        spritePath = builtinSpriteUri("npc_vesper.webp"),
-                        appearancePrompt = "cool female cyberpunk netrunner, translucent holographic fiber trench coat over dark techwear, sleek dark bob hair, glowing cyan neural interface ports on neck, sharp vigilant eyes",
                     ),
                 ),
                 state = RpGameState(
@@ -470,9 +442,7 @@ object RpPresets {
                     RpChoice("c3", "黑市购入临时干扰弹", "联系街角中间人急购一枚微型电磁脉冲干扰弹备用。", RpInputKind.action, tone = "bold", costGold = 300, conditionText = "消耗 300 信用点"),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "cyber",
                     accentHex = "#22D3EE",
-                    spriteLayout = "stage",
                     showCustomStatusWidget = true,
                     customStatusHtml = RpRegexEngine.findStatusWidgetTemplate("cyber_hud").html,
                 ),
@@ -505,8 +475,7 @@ object RpPresets {
                 narratorStyle = "冷冽诗意武侠，句短而势疾，重气机交感与言语机锋。",
                 playerName = "陆沉",
                 playerPersona = "佩一柄无鞘青霜剑、来历成谜的独行客。",
-                playStyle = RpPlayStyle.chengguang,
-                theaterMode = true,
+                playStyle = RpPlayStyle.tavern,
                 cast = listOf(
                     RpCharacter(
                         id = "npc_su",
@@ -522,10 +491,7 @@ object RpPresets {
                         speakingStyle = "话极少，语声清寒如雪落青石，点到即止。",
                         secret = "她此行实为追回医药谷失窃的另一半残锋令。",
                         inScene = true,
-                        stageSlot = "center",
                         avatarPath = builtinSpriteUri("npc_su.webp"),
-                        spritePath = builtinSpriteUri("npc_su.webp"),
-                        appearancePrompt = "aloof graceful Chinese wuxia swordswoman, moon-white silk martial robes with embroidered winter plum blossoms on sleeves, white bamboo veil hat tilted back, jade-like serene demeanor",
                     ),
                 ),
                 state = RpGameState(
@@ -556,10 +522,8 @@ object RpPresets {
                     RpChoice("c3", "以指弹钱直破暗弓", "内力灌注杯沿铜钱，屈指反弹出窗直取楼梯暗影弓弦！", RpInputKind.action, "身法", 14, tone = "bold", consequenceHint = "先发制人，直接点燃客栈恶战"),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "parchment",
                     accentHex = "#64748B",
                     useSerif = true,
-                    spriteLayout = "stage",
                 ),
             ),
             starterLore = listOf(
@@ -606,10 +570,7 @@ object RpPresets {
                         speakingStyle = "严谨克制，常引用拉丁古卷或潮汐年份。",
                         secret = "她的兄长正是 1879 年在圣玛丽灯塔失踪的守灯人之一。",
                         inScene = true,
-                        stageSlot = "center",
                         avatarPath = builtinSpriteUri("npc_evelyn.webp"),
-                        spritePath = builtinSpriteUri("npc_evelyn.webp"),
-                        appearancePrompt = "composed Victorian female archivist investigator, charcoal grey wool trench coat over dark high-collared dress, holding glowing brass storm lantern, resolute solemn eyes",
                     ),
                 ),
                 state = RpGameState(
@@ -638,10 +599,8 @@ object RpPresets {
                     RpChoice("c2", "查探楼下暗渠铁门", "持枪轻步下楼确认是否有生物自河道潜入。", RpInputKind.action, "潜行/侦查", 55, tone = "bold"),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "parchment",
                     accentHex = "#8B6F47",
                     useSerif = true,
-                    spriteLayout = "stage",
                 ),
             ),
             starterLore = listOf(
@@ -680,10 +639,7 @@ object RpPresets {
                         aliases = listOf("凯"),
                         speakingStyle = "语速快、爱抱怨飞船贷款和零件磨损，但从不掉链子。",
                         inScene = true,
-                        stageSlot = "center",
                         avatarPath = builtinSpriteUri("npc_kai.webp"),
-                        spritePath = builtinSpriteUri("npc_kai.webp"),
-                        appearancePrompt = "energetic male sci-fi starship chief engineer, grease-stained orange flight jumpsuit, holographic wrench hanging around neck, tousled hair, bright dependable grin",
                     ),
                 ),
                 state = RpGameState(
@@ -712,9 +668,7 @@ object RpPresets {
                     RpChoice("c2", "公频喊话亮明火控", "打开广域通信假装巡逻舰队先遣队吓退掠夺艇。", RpInputKind.speech, "欺诈/谈判", 15, tone = "bold"),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "cyber",
                     accentHex = "#38BDF8",
-                    spriteLayout = "stage",
                 ),
             ),
             starterLore = listOf(
@@ -738,8 +692,7 @@ object RpPresets {
                 narratorStyle = "细腻温柔的现代日常物语，善写阳光、咖啡香气、眼神闪烁与若即若离的尴尬与心动。",
                 playerName = "陈夏",
                 playerPersona = "大三建筑系学生，周末常在街角二手书店帮忙整理画册。",
-                playStyle = RpPlayStyle.chengguang,
-                theaterMode = true,
+                playStyle = RpPlayStyle.tavern,
                 cast = listOf(
                     RpCharacter(
                         id = "npc_linzhi",
@@ -755,10 +708,7 @@ object RpPresets {
                         speakingStyle = "语气轻快柔和，害羞时会下意识用手指绕帆布包肩带。",
                         secret = "她这次个人画展压轴那幅《晴日窗边》，画的正是去年秋天在书屋睡着的陈夏。",
                         inScene = true,
-                        stageSlot = "center",
                         avatarPath = builtinSpriteUri("npc_linzhi.webp"),
-                        spritePath = builtinSpriteUri("npc_linzhi.webp"),
-                        appearancePrompt = "gentle East Asian female university illustrator, soft light khaki knit cardigan over white blouse, dark brown hair with small silver hairpin, canvas tote bag, warm sunlit smile",
                     ),
                 ),
                 state = RpGameState(
@@ -789,9 +739,7 @@ object RpPresets {
                     RpChoice("c3", "顺手归还失物蓝钢笔", "从口袋拿出擦干净的蓝钢笔放上桌面：“对了学姐，这支笔是不是你上周落下的？”", RpInputKind.action, tone = "calm", requiresItem = "蓝钢笔", conditionText = "需要失物招领处的蓝钢笔"),
                 ),
                 visualTheme = RpVisualTheme(
-                    dialogStyle = "glass",
                     accentHex = "#F472B6",
-                    spriteLayout = "stage",
                     showCustomStatusWidget = true,
                     customStatusHtml = RpRegexEngine.findStatusWidgetTemplate("romance_diary").html,
                 ),

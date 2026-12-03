@@ -93,7 +93,6 @@ import com.gugachat.app.ui.auth.LoginScreen
 import com.gugachat.app.ui.chat.ChatViewModel
 import com.gugachat.app.ui.chat.ChatWorkspaceScreen
 import com.gugachat.app.ui.chat.resolveNovelPaperTheme
-import com.gugachat.app.ui.chat.resolveRpStageAccent
 import com.gugachat.app.ui.images.CreativeStudioScreen
 import com.gugachat.app.ui.images.ImageCreateSheet
 import com.gugachat.app.ui.images.ImageDetailSheet
@@ -315,13 +314,9 @@ private fun AuthenticatedShell(
     val density = LocalDensity.current
     val isImeVisible = WindowInsets.ime.getBottom(density) > 0
     val isNovelWorkspace = activeTab == MainTab.CHAT && shellChrome.isNovelWorkspace
-    val isRpWorkspace = activeTab == MainTab.CHAT && shellChrome.isRpWorkspace
-    val isTheaterImmersive = isRpWorkspace && shellChrome.isTheaterImmersive
-    val isRpStreamBar = isRpWorkspace && !isTheaterImmersive
     val isPureReading = activeTab == MainTab.CHAT && shellChrome.pureReadingMode
     val showBottomBar = !isImeVisible &&
         !isFullscreenSubpageOpen &&
-        !isTheaterImmersive &&
         !isPureReading &&
         !isChatDrawerOpen &&
         !isScrollHidingBottomBar
@@ -332,39 +327,24 @@ private fun AuthenticatedShell(
     val scaffoldContainerColor = when {
         isFullscreenSubpageOpen -> c.page
         isNovelWorkspace -> novelPaper.bg
-        isRpWorkspace -> Color(0xFF090D16)
         else -> c.page
     }
     val bottomBarPalette = remember(
         isNovelWorkspace,
-        isRpStreamBar,
         novelPaper,
-        shellChrome.rpStageAccentHex,
         c,
     ) {
-        when {
-            isNovelWorkspace -> {
-                BottomBarPalette(
-                    container = novelPaper.chromeBg.copy(alpha = 0.92f),
-                    divider = novelPaper.border.copy(alpha = 0.45f),
-                    selectedCapsule = novelPaper.accent.copy(alpha = if (novelPaper.isNight) 0.22f else 0.14f),
-                    selectedContent = if (novelPaper.isNight) Color(0xFFB8CEFF) else novelPaper.accent,
-                    unselectedContent = novelPaper.muted,
-                    indicatorDot = novelPaper.accent,
-                )
-            }
-            isRpStreamBar -> {
-                val stageAccent = resolveRpStageAccent(shellChrome.rpStageAccentHex)
-                BottomBarPalette(
-                    container = Color(0xEB0B0F1A),
-                    divider = stageAccent.copy(alpha = 0.28f),
-                    selectedCapsule = stageAccent.copy(alpha = 0.20f),
-                    selectedContent = stageAccent,
-                    unselectedContent = Color(0xFFA7B3CB),
-                    indicatorDot = stageAccent,
-                )
-            }
-            else -> BottomBarPalette(
+        if (isNovelWorkspace) {
+            BottomBarPalette(
+                container = novelPaper.chromeBg.copy(alpha = 0.92f),
+                divider = novelPaper.border.copy(alpha = 0.45f),
+                selectedCapsule = novelPaper.accent.copy(alpha = if (novelPaper.isNight) 0.22f else 0.14f),
+                selectedContent = if (novelPaper.isNight) Color(0xFFB8CEFF) else novelPaper.accent,
+                unselectedContent = novelPaper.muted,
+                indicatorDot = novelPaper.accent,
+            )
+        } else {
+            BottomBarPalette(
                 container = c.surface.copy(alpha = 0.92f),
                 divider = c.border.copy(alpha = 0.45f),
                 selectedCapsule = c.primarySoft,

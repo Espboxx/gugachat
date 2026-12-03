@@ -724,8 +724,7 @@ object UuSaveCodec {
             greeting = messages.firstOrNull { it.role == "assistant" }?.content.orEmpty(),
             pendingChoices = pendingChoices,
             cardSource = "uu_game_save",
-            playStyle = RpPlayStyle.chengguang,
-            theaterMode = false,
+            playStyle = RpPlayStyle.tavern,
             quickActions = quickActions,
         )
 

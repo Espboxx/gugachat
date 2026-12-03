@@ -1,6 +1,11 @@
 package com.gugachat.app.data.chat
 
 import com.gugachat.app.core.storage.AppSettings
+import com.gugachat.app.data.api.AppJson
+import com.gugachat.app.data.local.CharacterCardEntity
+import com.gugachat.app.data.local.decodedAltGreetings
+import com.gugachat.app.data.local.decodedCast
+import com.gugachat.app.data.local.decodedVisualTheme
 import com.gugachat.app.domain.chat.ChatConversation
 import com.gugachat.app.domain.chat.ChatMessage
 import com.gugachat.app.domain.chat.ChatParams
@@ -17,6 +22,7 @@ import com.gugachat.app.domain.chat.RpChoice
 import com.gugachat.app.domain.chat.RpConfig
 import com.gugachat.app.domain.chat.RpDiceRoll
 import com.gugachat.app.domain.chat.RpGameState
+import com.gugachat.app.domain.chat.RpPlayStyle
 import com.gugachat.app.domain.chat.RpSaveSlot
 import com.gugachat.app.domain.chat.RpStarterLore
 import org.junit.Assert.assertEquals
@@ -469,5 +475,98 @@ class CampaignLaunchAndForkUseCaseTest {
         )
         assertEquals(0, planNoEp.conversation.summarizedUntilSeq)
         assertEquals("", planNoEp.conversation.archivedSummary)
+    }
+
+    @Test
+    fun legacyChengguangCharacterCard_decodesAndResolvesToTavernCampaignCleanly() {
+        val legacyCard = CharacterCardEntity(
+            id = "legacy-cg-card-1",
+            name = "凤仪天下",
+            avatarPath = "rp_media/xiao_avatar.png",
+            spritePath = "rp_media/xiao_legacy_sprite.png",
+            expressionSpritesJson = """{"shy":"rp_media/xiao_shy.png","angry":"rp_media/xiao_angry.png"}""",
+            playStyle = "chengguang",
+            description = "深宫权谋角色卡",
+            personality = "深沉克制",
+            scenario = "太液池畔 · 澄心亭秋宴",
+            firstMes = "见过{{user}}，{{char}}在此候你多时。",
+            alternateGreetingsJson = """["{{char}}微微颔首：{{user}}，请坐。"]""",
+            castJson = """
+                [
+                  {
+                    "id": "npc_xiao",
+                    "name": "萧景珩",
+                    "avatarPath": "rp_media/xiao_avatar.png",
+                    "spritePath": "rp_media/xiao_legacy_sprite.png",
+                    "expressionSprites": {"shy": "rp_media/xiao_shy.png"},
+                    "stageSlot": "left",
+                    "spriteScale": 1.15,
+                    "spriteOffsetY": -12.0,
+                    "appearancePrompt": "gufeng emperor portrait"
+                  }
+                ]
+            """.trimIndent(),
+            visualThemeJson = """
+                {
+                  "dialogStyle": "classic_vn",
+                  "dialogOpacity": 0.9,
+                  "backdropDim": 0.4,
+                  "spriteLayout": "stage",
+                  "spriteHeightRatio": 0.48,
+                  "showNameplate": true,
+                  "accentHex": "#C84B5B",
+                  "fontSizeSp": 16.0,
+                  "useSerif": true,
+                  "showTurnDeltas": true,
+                  "showCustomStatusWidget": true,
+                  "customStatusHtml": "<div class='pal-hud'>HUD</div>",
+                  "customCss": ".pal-hud{color:#C84B5B;}"
+                }
+            """.trimIndent(),
+        )
+
+        // Exact fallback expression used by CampaignLaunchUseCase.launchFromCard
+        val resolvedStyle = RpPlayStyle.entries.firstOrNull { it.name == legacyCard.playStyle } ?: RpPlayStyle.tavern
+        assertEquals(RpPlayStyle.tavern, resolvedStyle)
+        assertEquals(RpPlayStyle.tavern, AppJson.decodeFromString(RpPlayStyle.serializer(), "\"${legacyCard.playStyle}\""))
+
+        val cast = legacyCard.decodedCast()
+        assertEquals(1, cast.size)
+        assertEquals("萧景珩", cast.single().name)
+        assertEquals("rp_media/xiao_avatar.png", cast.single().avatarPath)
+
+        val visualTheme = legacyCard.decodedVisualTheme()
+        assertEquals("#C84B5B", visualTheme.accentHex)
+        assertEquals(16.0f, visualTheme.fontSizeSp, 0.001f)
+        assertTrue(visualTheme.useSerif)
+        assertTrue(visualTheme.showCustomStatusWidget)
+        assertEquals("<div class='pal-hud'>HUD</div>", visualTheme.customStatusHtml)
+
+        val baseRp = RpConfig(
+            title = legacyCard.name,
+            worldview = legacyCard.scenario,
+            playerName = "云疏月",
+            cast = cast,
+            state = RpGameState(scene = "{{char}}的{{user}}秋宴"),
+            greeting = legacyCard.firstMes,
+            alternateGreetings = legacyCard.decodedAltGreetings(),
+            playStyle = resolvedStyle,
+            visualTheme = visualTheme,
+        )
+        val expanded = CampaignLaunchUseCase.expandRuntimeRpMacros(baseRp)
+        assertEquals(RpPlayStyle.tavern, expanded.playStyle)
+        assertEquals("萧景珩的云疏月秋宴", expanded.state.scene)
+
+        val greetingMsg = CampaignLaunchUseCase.buildOpeningGreetingMessage(
+            conversationId = "conv-legacy-launch",
+            rp = expanded,
+            rawGreetings = listOf(legacyCard.firstMes) + legacyCard.decodedAltGreetings(),
+            selectedGreetingIndex = 0,
+            now = 1234L,
+        )
+        assertNotNull(greetingMsg)
+        assertEquals("见过云疏月，萧景珩在此候你多时。", greetingMsg!!.content)
+        assertEquals(2, greetingMsg.variants.size)
+        assertEquals("萧景珩", greetingMsg.variants.first().rpSpeakerName)
     }
 }

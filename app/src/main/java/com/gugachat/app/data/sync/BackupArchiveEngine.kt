@@ -49,14 +49,11 @@ import com.gugachat.app.domain.chat.NovelConfig
 import com.gugachat.app.domain.chat.RetrievalSettings
 import com.gugachat.app.domain.chat.RpCharacter
 import com.gugachat.app.domain.chat.RpConfig
-import com.gugachat.app.domain.chat.RpGameState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.builtins.ListSerializer
-import kotlinx.serialization.builtins.MapSerializer
-import kotlinx.serialization.builtins.serializer
 import java.io.BufferedInputStream
 import java.io.BufferedOutputStream
 import java.io.BufferedReader
@@ -453,7 +450,6 @@ object BackupArchiveEngine {
 
     private val ZIP_LOCAL_FILE_MAGIC = byteArrayOf(0x50, 0x4B, 0x03, 0x04)
     private val ALLOWED_MEDIA_PREFIXES = listOf("rp_media/", "chat_attachments/", "direct_images/")
-    private val STRING_MAP_SERIALIZER = MapSerializer(String.serializer(), String.serializer())
     private val RP_CHAR_LIST_SERIALIZER = ListSerializer(RpCharacter.serializer())
     private val VARIANT_LIST_SERIALIZER = ListSerializer(MessageVariant.serializer())
     private val CHAT_MSG_LIST_SERIALIZER = ListSerializer(ChatMessage.serializer())
@@ -1627,32 +1623,6 @@ object BackupArchiveEngine {
         return canonical
     }
 
-    private fun normalizeExpressionSpritesJson(
-        rawJson: String,
-        filesDirPath: String,
-        includeDirectImages: Boolean,
-        collected: MutableSet<String>?,
-        forExport: Boolean,
-    ): String {
-        val trimmed = rawJson.trim()
-        if (trimmed.isEmpty() || trimmed == "{}") return rawJson
-        val map = runCatching { AppJson.decodeFromString(STRING_MAP_SERIALIZER, trimmed) }.getOrNull()
-            ?: return rawJson
-        if (map.isEmpty()) return rawJson
-        val updated = LinkedHashMap<String, String>(map.size)
-        for ((k, v) in map) {
-            val next = if (forExport) {
-                normalizePathAndCollect(v, filesDirPath, includeDirectImages, collected)
-            } else {
-                resolvePathForImport(v, filesDirPath)
-            }
-            if (!next.isNullOrBlank()) {
-                updated[k] = next
-            }
-        }
-        return AppJson.encodeToString(STRING_MAP_SERIALIZER, updated)
-    }
-
     private fun transformRpCast(
         cast: List<RpCharacter>,
         filesDirPath: String,
@@ -1667,54 +1637,8 @@ object BackupArchiveEngine {
             } else {
                 resolvePathForImport(c.avatarPath, filesDirPath)
             }
-            val nextSprite = if (forExport) {
-                normalizePathAndCollect(c.spritePath, filesDirPath, includeDirectImages, collected)
-            } else {
-                resolvePathForImport(c.spritePath, filesDirPath)
-            }
-            val nextExpr = if (c.expressionSprites.isEmpty()) {
-                c.expressionSprites
-            } else {
-                val out = LinkedHashMap<String, String>(c.expressionSprites.size)
-                for ((k, v) in c.expressionSprites) {
-                    val normV = if (forExport) {
-                        normalizePathAndCollect(v, filesDirPath, includeDirectImages, collected)
-                    } else {
-                        resolvePathForImport(v, filesDirPath)
-                    }
-                    if (!normV.isNullOrBlank()) out[k] = normV
-                }
-                out
-            }
-            c.copy(avatarPath = nextAvatar, spritePath = nextSprite, expressionSprites = nextExpr)
+            c.copy(avatarPath = nextAvatar)
         }
-    }
-
-    private fun transformRpState(
-        state: RpGameState,
-        filesDirPath: String,
-        includeDirectImages: Boolean,
-        collected: MutableSet<String>?,
-        forExport: Boolean,
-    ): RpGameState {
-        val nextScene = if (forExport) {
-            normalizePathAndCollect(state.sceneImagePath, filesDirPath, includeDirectImages, collected)
-        } else {
-            resolvePathForImport(state.sceneImagePath, filesDirPath)
-        }
-        val nextCgs = if (state.unlockedCgs.isEmpty()) {
-            state.unlockedCgs
-        } else {
-            state.unlockedCgs.map { cg ->
-                val nextImg = if (forExport) {
-                    normalizePathAndCollect(cg.imagePath, filesDirPath, includeDirectImages, collected) ?: cg.imagePath
-                } else {
-                    resolvePathForImport(cg.imagePath, filesDirPath) ?: cg.imagePath
-                }
-                cg.copy(imagePath = nextImg)
-            }
-        }
-        return state.copy(sceneImagePath = nextScene, unlockedCgs = nextCgs)
     }
 
     private fun transformRpConfig(
@@ -1725,7 +1649,6 @@ object BackupArchiveEngine {
         forExport: Boolean,
     ): RpConfig = rp.copy(
         cast = transformRpCast(rp.cast, filesDirPath, includeDirectImages, collected, forExport),
-        state = transformRpState(rp.state, filesDirPath, includeDirectImages, collected, forExport),
     )
 
     private fun transformVariantsJson(
@@ -1742,16 +1665,12 @@ object BackupArchiveEngine {
         if (variants.isEmpty()) return rawJson
         var changed = false
         val updated = variants.map { v ->
-            val nextState = v.rpStateSnapshot?.let {
-                changed = true
-                transformRpState(it, filesDirPath, includeDirectImages, collected, forExport)
-            }
             val nextCast = v.rpCastSnapshot?.let {
                 changed = true
                 transformRpCast(it, filesDirPath, includeDirectImages, collected, forExport)
             }
-            if (nextState !== v.rpStateSnapshot || nextCast !== v.rpCastSnapshot) {
-                v.copy(rpStateSnapshot = nextState, rpCastSnapshot = nextCast)
+            if (nextCast !== v.rpCastSnapshot) {
+                v.copy(rpCastSnapshot = nextCast)
             } else {
                 v
             }
@@ -1766,8 +1685,6 @@ object BackupArchiveEngine {
         collected: MutableSet<String>,
     ): CharacterCardEntity {
         val nextAvatar = normalizePathAndCollect(card.avatarPath, filesDirPath, includeDirectImages, collected)
-        val nextSprite = normalizePathAndCollect(card.spritePath, filesDirPath, includeDirectImages, collected)
-        val nextExpr = normalizeExpressionSpritesJson(card.expressionSpritesJson, filesDirPath, includeDirectImages, collected, forExport = true)
         val nextCast = card.castJson.trim().let { raw ->
             if (raw.isEmpty() || raw == "[]") raw
             else runCatching {
@@ -1780,8 +1697,6 @@ object BackupArchiveEngine {
         }
         return card.copy(
             avatarPath = nextAvatar,
-            spritePath = nextSprite,
-            expressionSpritesJson = nextExpr,
             castJson = nextCast,
         )
     }
@@ -1791,8 +1706,6 @@ object BackupArchiveEngine {
         filesDirPath: String,
     ): CharacterCardEntity {
         val nextAvatar = resolvePathForImport(card.avatarPath, filesDirPath)
-        val nextSprite = resolvePathForImport(card.spritePath, filesDirPath)
-        val nextExpr = normalizeExpressionSpritesJson(card.expressionSpritesJson, filesDirPath, false, null, forExport = false)
         val nextCast = card.castJson.trim().let { raw ->
             if (raw.isEmpty() || raw == "[]") raw
             else runCatching {
@@ -1805,8 +1718,6 @@ object BackupArchiveEngine {
         }
         return card.copy(
             avatarPath = nextAvatar,
-            spritePath = nextSprite,
-            expressionSpritesJson = nextExpr,
             castJson = nextCast,
         )
     }
@@ -1919,9 +1830,6 @@ object BackupArchiveEngine {
                     val st = if (m.status.equals("streaming", ignoreCase = true)) "aborted" else m.status
                     val vars = m.variants.map { v ->
                         v.copy(
-                            rpStateSnapshot = v.rpStateSnapshot?.let {
-                                transformRpState(it, filesDirPath, includeDirectImages, collected, forExport = true)
-                            },
                             rpCastSnapshot = v.rpCastSnapshot?.let {
                                 transformRpCast(it, filesDirPath, includeDirectImages, collected, forExport = true)
                             },
@@ -1957,9 +1865,6 @@ object BackupArchiveEngine {
                     val st = if (m.status.equals("streaming", ignoreCase = true)) "aborted" else m.status
                     val vars = m.variants.map { v ->
                         v.copy(
-                            rpStateSnapshot = v.rpStateSnapshot?.let {
-                                transformRpState(it, filesDirPath, false, null, forExport = false)
-                            },
                             rpCastSnapshot = v.rpCastSnapshot?.let {
                                 transformRpCast(it, filesDirPath, false, null, forExport = false)
                             },

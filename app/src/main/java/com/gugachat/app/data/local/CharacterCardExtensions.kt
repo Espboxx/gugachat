@@ -17,8 +17,5 @@ fun CharacterCardEntity.decodedRegexScripts(): List<RpRegexScript> =
 fun CharacterCardEntity.decodedVisualTheme(): RpVisualTheme =
     JsonUtils.decodeOrDefault(visualThemeJson, RpVisualTheme())
 
-fun CharacterCardEntity.decodedExpressionSprites(): Map<String, String> =
-    JsonUtils.decodeOrDefault(expressionSpritesJson, emptyMap())
-
 fun CharacterCardEntity.decodedTags(): List<String> =
     JsonUtils.decodeOrDefault(tagsJson, emptyList())

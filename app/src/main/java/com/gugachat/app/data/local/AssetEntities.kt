@@ -20,10 +20,12 @@ data class CharacterCardEntity(
     val creator: String = "",
     val characterVersion: String = "",
     val avatarPath: String? = null,
+    /** Deprecated legacy schema-compat column retained for Room v4 compatibility. */
     val spritePath: String? = null,
+    /** Deprecated legacy schema-compat column retained for Room v4 compatibility. */
     val expressionSpritesJson: String = "{}",
     val tagsJson: String = "[]",
-    val playStyle: String = "chengguang",
+    val playStyle: String = "tavern",
     val description: String = "",
     val personality: String = "",
     val scenario: String = "",

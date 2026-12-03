@@ -94,7 +94,7 @@ class CharacterCardCodecV04Test {
         assertTrue(extractedZtxt!!.contains("星野凛"))
         assertTrue(extractedZtxt.contains("夜空守望者"))
 
-        // 3) .charx CCv3 data.assets (icon, emotion map, background) extracted cleanly
+        // 3) .charx CCv3 data.assets (icon extracted cleanly; extra emotion/background assets ignored safely)
         val charxCardJson = """
             {
               "spec": "chara_card_v3",
@@ -137,12 +137,9 @@ class CharacterCardCodecV04Test {
         val zipExtracted = RpCardCodec.extractCardFromZipBytes(charxBytes)
         assertNotNull(zipExtracted)
         assertTrue(zipExtracted!!.avatarBytes!!.contentEquals(fakeIconPng))
-        assertEquals(setOf("happy", "angry"), zipExtracted.expressionSprites.keys)
-        assertTrue(zipExtracted.expressionSprites["happy"]!!.first.contentEquals(fakeHappyPng))
-        assertTrue(zipExtracted.backgroundBytes!!.contentEquals(fakeBgJpg))
-        assertEquals("jpg", zipExtracted.backgroundExt)
+        assertEquals("png", zipExtracted.avatarExt)
 
-        // 4) Non-PNG (JPG) or spritePath-only export via transcoder avoids 64x64 fallback & embeds both ccv3 + chara chunks
+        // 4) Non-PNG (JPG) avatar export via transcoder avoids 64x64 fallback & embeds both ccv3 + chara chunks
         val highResPng = RpCardCodec.createMinimalCardPngBytes(width = 192, height = 256, r = 80, g = 120, b = 160)
         val rpForExport = RpConfig(
             title = "导出测试卡",
