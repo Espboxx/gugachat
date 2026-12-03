@@ -1,26 +1,26 @@
 {
-  "tag_name": "v0.4.4",
-  "version_name": "0.4.4",
-  "name": "GuGuChat v0.4.4",
-  "published_at": "2026-11-28T17:25:30Z",
-  "html_url": "https://github.com/Espboxx/gugachat/releases/tag/v0.4.4",
+  "tag_name": "v0.4.5",
+  "version_name": "0.4.5",
+  "name": "GuGuChat v0.4.5",
+  "published_at": "2026-12-03T04:18:21Z",
+  "html_url": "https://github.com/Espboxx/gugachat/releases/tag/v0.4.5",
   "cn_download_page": "",
-  "apk_name": "GuGuChat-v0.4.4-arm64-v8a.apk",
-  "apk_size": 26595072,
-  "apk_sha256": "160a6eadae9f806ce13672210c6bda81d7bf9d58a9a09a7345a96a77a1154ac3",
-  "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.4/GuGuChat-v0.4.4-arm64-v8a.apk",
+  "apk_name": "GuGuChat-v0.4.5-arm64-v8a.apk",
+  "apk_size": 26611456,
+  "apk_sha256": "67b4a6951a281a853de91437c8deed3f2c7e0c7830b18e9e601b4c41acb4421b",
+  "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.5/GuGuChat-v0.4.5-arm64-v8a.apk",
   "abi_apks": {
     "arm64-v8a": {
-      "apk_name": "GuGuChat-v0.4.4-arm64-v8a.apk",
-      "apk_size": 26595072,
-      "apk_sha256": "160a6eadae9f806ce13672210c6bda81d7bf9d58a9a09a7345a96a77a1154ac3",
-      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.4/GuGuChat-v0.4.4-arm64-v8a.apk"
+      "apk_name": "GuGuChat-v0.4.5-arm64-v8a.apk",
+      "apk_size": 26611456,
+      "apk_sha256": "67b4a6951a281a853de91437c8deed3f2c7e0c7830b18e9e601b4c41acb4421b",
+      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.5/GuGuChat-v0.4.5-arm64-v8a.apk"
     },
     "x86_64": {
-      "apk_name": "GuGuChat-v0.4.4-x86_64.apk",
-      "apk_size": 29292196,
-      "apk_sha256": "58cc4ffe2be6a5fdef28f21e135369997c15aab290348d0343b62b9e86828771",
-      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.4/GuGuChat-v0.4.4-x86_64.apk"
+      "apk_name": "GuGuChat-v0.4.5-x86_64.apk",
+      "apk_size": 29308580,
+      "apk_sha256": "d673c6c6847624c05fd9cb4e128bd7fa616c7b74f0c254ff6a05f26ffeaad446",
+      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.5/GuGuChat-v0.4.5-x86_64.apk"
     }
   },
   "cn_apk_urls": [],
@@ -31,5 +31,5 @@
     "https://gh-proxy.org/",
     "https://ghfast.top/"
   ],
-  "body": "## GuGuChat v0.4.4\n\n### 下载包选择说明\n- **`GuGuChat-v0.4.4-arm64-v8a.apk`（26,595,072 字节 / 约 25.4 MB，手机/平板真机推荐）**：适用于绝大多数安卓真机，内置自动更新按设备 ABI 自动匹配。\n- **`GuGuChat-v0.4.4-x86_64.apk`（29,292,196 字节 / 约 27.9 MB，电脑模拟器推荐）**：适用于 MuMu / 雷电 / AVD x86_64 等电脑安卓模拟器及 x86 平板。\n\n### 本次更新内容\n\n#### 1. 多账号一键切换与登录态加密保存（切换账号不直接退出）\n- **切换不退出、登录态持久保留**：新增本机加密多账号存储（`SavedAccountStore`），在「我的」账号卡片新增快捷 **「切换」** 入口并将底部拆分为独立的 **「切换账号」** 与 **「退出登录」**。切换多个 Sub2API 账号或在 Sub2API 账号与**本地直连模式（BYOK）**间互切时均不吊销原登录令牌，支持一键秒切与 Refresh Token 轮换双向同步。\n- **无感添加新账号与 WebView 会话隔离**：点击「+ 添加新账号」将在全屏浮层内以隔离态完成登录校验，中途返回取消对当前会话零影响；使用网页登录 / OAuth 添加新账号时自动清理 WebView Cookie 与本地存储，避免误捕旧账号令牌。\n- **单账号精细退出与登录页快捷重进**：主动「退出登录」或移除单个已保存账号仅吊销目标账号，其余已保存账号不受影响，并在登录页展示「已保存的账号」一键快捷入口。\n\n#### 2. 创作工作台自定义生图模型选择（RP 立绘 / 场景 CG / 小说封面）\n- 支持在**角色扮演（RP）角色立绘、场景 CG 以及长篇小说封面**生成入口中自主选择绘画通道与生图模型，兼容在线账号通道与自定义直连通道。\n- 选中的创作生图通道与模型偏好自动持久化保存，并同步纳入 `.gugubackup` 本地存档与 WebDAV 加密云同步。\n\n#### 3. 消息树分支防重复与回滚/并发一致性加固\n- 修复从历史消息创建分支或重新生成时可能出现重复用户消息的问题，全面加固消息树分叉、时间线回滚与流式并发写入下的数据一致性不变量。"
+  "body": "## GuGuChat v0.4.5\n\n### 下载包选择说明\n- **`GuGuChat-v0.4.5-arm64-v8a.apk`（26,611,456 字节 / 约 25.4 MB，手机/平板真机推荐）**：适用于绝大多数安卓真机，内置自动更新按设备 ABI 自动匹配。\n- **`GuGuChat-v0.4.5-x86_64.apk`（29,308,580 字节 / 约 28.0 MB，电脑模拟器推荐）**：适用于 MuMu / 雷电 / AVD x86_64 等电脑安卓模拟器及 x86 平板。\n\n### 本次更新内容\n\n#### 1. NovelAI 生图新增 Decrisper（`dynamic_thresholding`）开关\n- 在线生图 NovelAI 参数面板将 **「质量标签」** 与 **「Decrisper」** 并排置于「负面提示词」下方顶层区域，支持 V3 / V4 / V4.5 / V5 全版本一键开关（开启时附带作用说明），并移除「高级参数」折叠区中重复的「质量标签」开关。\n- 完整打通 `dynamic_thresholding` 的网关请求序列化、别名解析及跨版本切换保留，参数预设保存/套用与作品「画同款」均可无损回填。\n\n#### 2. 全量生图提示词输入框支持「放大」全屏编辑\n- 为**主提示词、NovelAI 负面提示词、角色正向提示词、角色负面提示词**统一新增 `[放大]` 胶囊按钮与字符数统计，点击即可打开独立全屏提示词编辑器。\n- 全屏编辑器支持自动聚焦、大面积流畅滚动、软键盘自适应贴合底部工具栏、一键复制、清空与实时同步返回，彻底告别底部弹窗内长提示词编辑受限与滚动冲突。\n\n#### 3. 移除 Opus 免费档特判，按真实服务器价格预估费用\n- 移除原先针对 NovelAI 常规尺寸硬编码显示「预计 Opus 免费档 ($0.00)」的特判逻辑，统一优先按服务端通道下发的真实定价（`model_prices` / `image_price_*`）计算费用。\n- 修复 `model_prices` 前缀子串误匹配（改为精确匹配优先，避免 `nai-diffusion-5-full-medium` 被 `nai-diffusion-5-full` 遮蔽）以及 `billing_mode=\"image\"` 多张生成时的张数倍率计算。"
 }
