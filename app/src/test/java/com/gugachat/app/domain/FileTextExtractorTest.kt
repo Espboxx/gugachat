@@ -3,6 +3,7 @@ package com.gugachat.app.domain.chat
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import java.io.ByteArrayOutputStream
 import java.nio.charset.Charset
@@ -11,12 +12,30 @@ import java.util.zip.ZipOutputStream
 
 class FileTextExtractorTest {
 
-    private fun buildZip(entries: Map<String, String>): ByteArray {
+    private fun buildZip(
+        entries: Map<String, String>,
+        charset: Charset = Charsets.UTF_8,
+    ): ByteArray {
         val baos = ByteArrayOutputStream()
-        ZipOutputStream(baos).use { zos ->
+        ZipOutputStream(baos, charset).use { zos ->
             for ((name, body) in entries) {
                 zos.putNextEntry(ZipEntry(name))
                 zos.write(body.toByteArray(Charsets.UTF_8))
+                zos.closeEntry()
+            }
+        }
+        return baos.toByteArray()
+    }
+
+    private fun buildZipRaw(
+        entries: Map<String, ByteArray>,
+        charset: Charset = Charsets.UTF_8,
+    ): ByteArray {
+        val baos = ByteArrayOutputStream()
+        ZipOutputStream(baos, charset).use { zos ->
+            for ((name, body) in entries) {
+                zos.putNextEntry(ZipEntry(name))
+                zos.write(body)
                 zos.closeEntry()
             }
         }
@@ -245,5 +264,288 @@ class FileTextExtractorTest {
         assertTrue(res.text.contains("## 第一章 启程"))
         assertTrue(res.text.contains("### 甲板密谈"))
         assertTrue(res.text.contains("蒸汽船发出低沉的鸣笛声"))
+    }
+
+    @Test
+    fun extractFromBytes_sniffsMisnamedDocxAsXmlNoExtTxtOrDoc() {
+        val docXml = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:p><w:r><w:t>姓名：祖铮</w:t></w:r></w:p>
+                <w:p><w:r><w:t>身份：高三生/清海一中高三龙头</w:t></w:r></w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val contentTypes = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+              <Override PartName="/word/document.xml" ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>
+            </Types>
+        """.trimIndent()
+        val bytes = buildZip(
+            mapOf(
+                "[Content_Types].xml" to contentTypes,
+                "word/document.xml" to docXml,
+            ),
+        )
+
+        val cases = listOf(
+            "祖铮deepseek人设_1795382128355_1795412345678.xml" to "application/xml",
+            "祖铮deepseek人设_1795382128355_1795412345678" to "application/octet-stream",
+            "人设.txt" to "text/plain",
+            "人设.doc" to "application/msword",
+        )
+        for ((name, mime) in cases) {
+            val res = FileTextExtractor.extractFromBytes(bytes, name, mime)
+            assertTrue("Expected extracted name for $name", res.text.contains("姓名：祖铮"))
+            assertTrue("Expected extracted role for $name", res.text.contains("清海一中高三龙头"))
+            assertFalse("Must not contain replacement chars for $name", res.text.contains('\uFFFD'))
+            assertFalse("Must not contain raw ZIP header for $name", res.text.contains("PK"))
+            assertEquals(FileTextExtractor.MIME_DOCX, res.detectedMimeType)
+            assertEquals("docx", FileTextExtractor.resolveEffectiveExtension(name, res.detectedMimeType))
+        }
+    }
+
+    @Test
+    fun extractDocx_handlesGbkZipEntryNamesAndCustomRelsAndMixedCase() {
+        val relsXml = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+              <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="Word/Document2.xml"/>
+            </Relationships>
+        """.trimIndent()
+        val docXml = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:body>
+                <w:p><w:r><w:t>来自 GBK 条目名压缩包的正文内容</w:t></w:r></w:p>
+              </w:body>
+            </w:document>
+        """.trimIndent()
+        val bytes = buildZipRaw(
+            entries = mapOf(
+                "word/media/插图1.png" to byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47),
+                "_rels/.rels" to relsXml.toByteArray(Charsets.UTF_8),
+                "Word/Document2.xml" to docXml.toByteArray(Charsets.UTF_8),
+            ),
+            charset = Charset.forName("GB18030"),
+        )
+        val res = FileTextExtractor.extractFromBytes(bytes, "wps_export.xml", "application/xml")
+        assertTrue(res.text.contains("来自 GBK 条目名压缩包的正文内容"))
+        assertEquals(FileTextExtractor.MIME_DOCX, res.detectedMimeType)
+    }
+
+    @Test
+    fun extractDocx_extractsSdtSkipsDeletedAvoidsAltContentDupesAndSanitizesXml() {
+        val docXml = (
+            """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"
+                        xmlns:mc="http://schemas.openxmlformats.org/markup-compatibility/2006">
+              <w:body>
+                <w:sdt><w:sdtContent><w:p><w:r><w:t>内容控件段落</w:t></w:r></w:p></w:sdtContent></w:sdt>
+                <w:p>
+                  <w:r><w:t>保留正文</w:t></w:r>
+                  <w:del><w:r><w:delText>已删除文本</w:delText></w:r></w:del>
+                  <w:r><w:instrText>HYPERLINK "https://example.com"</w:instrText></w:r>
+                  <mc:AlternateContent>
+                    <mc:Choice><w:r><w:t>文本框唯一内容</w:t></w:r></mc:Choice>
+                    <mc:Fallback><w:r><w:t>文本框唯一内容</w:t></w:r></mc:Fallback>
+                  </mc:AlternateContent>
+                </w:p>
+                <w:tbl>
+                  <w:tr>
+                    <w:tc>
+                      <w:p><w:r><w:t>单元格第一段</w:t></w:r></w:p>
+                      <w:p><w:r><w:t>单元格第二段</w:t></w:r></w:p>
+                    </w:tc>
+                    <w:tc><w:p><w:r><w:t>右侧值</w:t></w:r></w:p></w:tc>
+                  </w:tr>
+                </w:tbl>
+              </w:body>
+            </w:document>
+            """.trimIndent()
+            ).replace("保留正文", "保留\u000B正文")
+        val footnotesXml = """
+            <?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            <w:footnotes xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main">
+              <w:footnote w:type="separator" w:id="-1"><w:p><w:r><w:t>---</w:t></w:r></w:p></w:footnote>
+              <w:footnote w:id="1"><w:p><w:r><w:t>脚注补充说明</w:t></w:r></w:p></w:footnote>
+            </w:footnotes>
+        """.trimIndent()
+        val bytes = buildZip(
+            mapOf(
+                "word/document.xml" to docXml,
+                "word/footnotes.xml" to footnotesXml,
+            ),
+        )
+        val res = FileTextExtractor.extractFromBytes(bytes, "complex.docx", "")
+        assertTrue(res.text.contains("内容控件段落"))
+        assertTrue(res.text.contains("保留正文"))
+        assertFalse(res.text.contains("已删除文本"))
+        assertFalse(res.text.contains("HYPERLINK"))
+        assertEquals(1, Regex("文本框唯一内容").findAll(res.text).count())
+        assertTrue(res.text.contains("单元格第一段 单元格第二段 | 右侧值"))
+        assertTrue(res.text.contains("脚注补充说明"))
+    }
+
+    @Test
+    fun extractFromBytes_blocksBinaryMasqueradingAsXmlTxtOrJson() {
+        val randomZip = buildZip(mapOf("payload/data.bin" to "abc"))
+        val rawBinary = byteArrayOf(0x00, 0x01, 0x02, 0x03, 0xFF.toByte(), 0xFE.toByte(), 0x10, 0x00)
+        val attempts = listOf(
+            Triple(randomZip, "archive.xml", "application/xml"),
+            Triple(randomZip, "archive.txt", "text/plain"),
+            Triple(rawBinary, "fake.xml", "application/xml"),
+            Triple(rawBinary, "fake.txt", "text/plain"),
+            Triple(rawBinary, "fake.json", "application/json"),
+        )
+        for ((bytes, name, mime) in attempts) {
+            try {
+                FileTextExtractor.extractFromBytes(bytes, name, mime)
+                fail("Expected IllegalArgumentException for binary $name ($mime)")
+            } catch (_: IllegalArgumentException) {
+                // expected
+            }
+        }
+    }
+
+    @Test
+    fun extractFromBytes_distinguishesEncryptedOoxmlAndLegacyOle2Doc() {
+        val ole2Header = byteArrayOf(
+            0xD0.toByte(), 0xCF.toByte(), 0x11.toByte(), 0xE0.toByte(),
+            0xA1.toByte(), 0xB1.toByte(), 0x1A.toByte(), 0xE1.toByte(),
+        )
+        val encryptedDocx = ole2Header + ByteArray(32) + "EncryptedPackage".toByteArray(Charsets.UTF_16LE)
+        try {
+            FileTextExtractor.extractFromBytes(encryptedDocx, "locked.docx", "")
+            fail("Expected encrypted docx error")
+        } catch (e: IllegalArgumentException) {
+            assertTrue(e.message.orEmpty().contains("密码"))
+        }
+
+        val legacyDoc = ole2Header + ByteArray(64)
+        for ((name, mime) in listOf("old.doc" to "application/msword", "old.xml" to "application/xml")) {
+            try {
+                FileTextExtractor.extractFromBytes(legacyDoc, name, mime)
+                fail("Expected legacy OLE2 error for $name")
+            } catch (e: IllegalArgumentException) {
+                assertTrue(e.message.orEmpty().contains(".docx"))
+            }
+        }
+    }
+
+    @Test
+    fun extractFromBytes_supportsRtfOdtWordXmlAndHtmlDisguisedAsDoc() {
+        // 1. Chinese RTF (GBK hex escapes + Unicode escape + skipped fonttbl/generator)
+        val gbkBytes = "祖铮".toByteArray(Charset.forName("GB18030"))
+        val gbkEscaped = gbkBytes.joinToString("") { b -> "\\'%02x".format(b.toInt() and 0xFF) }
+        val rtf = """{\rtf1\ansi\ansicpg936{\fonttbl{\f0 SimSun;}}{\*\generator WPS;}姓名：$gbkEscaped\par 城市：\u28165?\u28023?}"""
+        val rtfRes = FileTextExtractor.extractFromBytes(rtf.toByteArray(Charsets.ISO_8859_1), "sheet.doc", "application/msword")
+        assertTrue(rtfRes.text.contains("祖铮"))
+        assertTrue(rtfRes.text.contains("清海"))
+        assertFalse(rtfRes.text.contains("SimSun"))
+        assertFalse(rtfRes.text.contains("WPS"))
+        assertEquals(FileTextExtractor.MIME_RTF, rtfRes.detectedMimeType)
+
+        // 2. ODT misnamed as .xml
+        val odtContent = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <office:document-content xmlns:office="urn:oasis:names:tc:opendocument:xmlns:office:1.0"
+                                     xmlns:text="urn:oasis:names:tc:opendocument:xmlns:text:1.0">
+              <office:body><office:text>
+                <text:h text:outline-level="1">开放文档标题</text:h>
+                <text:p>这是一段 ODT 正文。</text:p>
+              </office:text></office:body>
+            </office:document-content>
+        """.trimIndent()
+        val odtBytes = buildZip(
+            mapOf(
+                "mimetype" to "application/vnd.oasis.opendocument.text",
+                "content.xml" to odtContent,
+            ),
+        )
+        val odtRes = FileTextExtractor.extractFromBytes(odtBytes, "doc.xml", "application/xml")
+        assertTrue(odtRes.text.contains("# 开放文档标题"))
+        assertTrue(odtRes.text.contains("这是一段 ODT 正文。"))
+        assertEquals(FileTextExtractor.MIME_ODT, odtRes.detectedMimeType)
+
+        // 3. Word 2003 XML saved as .xml
+        val wordXml = """
+            <?xml version="1.0" encoding="UTF-8"?>
+            <?mso-application progid="Word.Document"?>
+            <w:wordDocument xmlns:w="http://schemas.microsoft.com/office/word/2003/wordml">
+              <w:body><w:p><w:r><w:t>Word 2003 XML 正文</w:t></w:r></w:p></w:body>
+            </w:wordDocument>
+        """.trimIndent()
+        val wordXmlRes = FileTextExtractor.extractFromBytes(wordXml.toByteArray(Charsets.UTF_8), "word2003.xml", "application/xml")
+        assertEquals("Word 2003 XML 正文", wordXmlRes.text)
+        assertEquals(FileTextExtractor.MIME_DOCX, wordXmlRes.detectedMimeType)
+
+        // 4. HTML disguised as .doc
+        val htmlDoc = "<!DOCTYPE html><html><body><h1>网页导出文档</h1><p>正文内容。</p></body></html>"
+        val htmlRes = FileTextExtractor.extractFromBytes(htmlDoc.toByteArray(Charsets.UTF_8), "oa_export.doc", "application/msword")
+        assertTrue(htmlRes.text.contains("# 网页导出文档"))
+        assertTrue(htmlRes.text.contains("正文内容。"))
+        assertFalse(htmlRes.text.contains("<html>"))
+
+        // 5. Ordinary XML remains raw XML text
+        val normalXml = "<?xml version=\"1.0\"?><config><item>ok</item></config>"
+        val normalXmlRes = FileTextExtractor.extractFromBytes(normalXml.toByteArray(Charsets.UTF_8), "config.xml", "application/xml")
+        assertTrue(normalXmlRes.text.contains("<item>ok</item>"))
+    }
+
+    @Test
+    fun extractFromBytes_sniffsMisnamedPdfXlsxPptxEpubAndImageBytes() {
+        val pdfBytes = "%PDF-1.7\n%mock".toByteArray(Charsets.US_ASCII)
+        val pdfRes = FileTextExtractor.extractFromBytes(
+            bytes = pdfBytes,
+            fileName = "paper_1795382128355.xml",
+            mimeType = "application/xml",
+            pdfExtractor = {
+                PdfExtractionResult(
+                    text = "这是一段通过 PDF 魔数识别提取出的完整学术论文正文内容，字数足够避免被判定为扫描件。",
+                    pageCount = 3,
+                )
+            },
+        )
+        assertEquals(FileTextExtractor.MIME_PDF, pdfRes.detectedMimeType)
+        assertEquals("pdf", FileTextExtractor.resolveEffectiveExtension("paper_1795382128355.xml", pdfRes.detectedMimeType))
+        assertTrue(pdfRes.text.contains("PDF 魔数识别"))
+
+        val epubBytes = buildZip(
+            mapOf(
+                "mimetype" to "application/epub+zip",
+                "OEBPS/ch1.xhtml" to "<html><body><p>魔数识别的电子书正文段落内容。</p></body></html>",
+            ),
+        )
+        val epubRes = FileTextExtractor.extractFromBytes(epubBytes, "book_179538.xml", "application/xml")
+        assertEquals(FileTextExtractor.MIME_EPUB, epubRes.detectedMimeType)
+        assertTrue(epubRes.text.contains("电子书正文段落"))
+
+        val pngHeader = byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A, 0x00)
+        assertTrue(FileTextExtractor.isImageBytes(pngHeader))
+        assertFalse(FileTextExtractor.isImageBytes("hello world".toByteArray()))
+    }
+
+    @Test
+    fun extractFromBytes_allowsUtf16BomAndPrefersUtf8OnSingleCorruptByte() {
+        val sample = "UTF-16 记事本中文正文测试。"
+        val utf16Le = byteArrayOf(0xFF.toByte(), 0xFE.toByte()) + sample.toByteArray(Charsets.UTF_16LE)
+        val utf16Res = FileTextExtractor.extractFromBytes(utf16Le, "memo.txt", "text/plain")
+        assertEquals(sample, utf16Res.text)
+
+        val mostlyUtf8 = "这是一段完整清晰的中文说明文档，末尾仅包含一个截断字节。".toByteArray(Charsets.UTF_8) +
+            byteArrayOf(0xE4.toByte())
+        val decoded = FileTextExtractor.decodeTextSmart(mostlyUtf8)
+        assertTrue("Mostly-UTF8 text must not scramble to GB18030: $decoded", decoded.contains("完整清晰的中文说明文档"))
+    }
+
+    @Test
+    fun extractFromBytes_stripsStrayC0ControlCharsInNormalizedOutput() {
+        val html = "<html><body><p>保留\u000B正文\u000C段落\t带制表符</p></body></html>"
+        val res = FileTextExtractor.extractFromBytes(html.toByteArray(Charsets.UTF_8), "note.html", "text/html")
+        assertEquals("保留正文段落\t带制表符", res.text)
     }
 }

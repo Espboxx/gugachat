@@ -138,7 +138,7 @@ class AttachmentFileStore(
             }
 
             // If user picked an image via document picker, route seamlessly to image pipeline
-            if (FileTextExtractor.isImageFile(fileName, mimeType)) {
+            if (FileTextExtractor.isImageFile(fileName, mimeType) || FileTextExtractor.isImageBytes(rawBytes)) {
                 val imgEntity = saveCompressedImageBytes(rawBytes, fileName = fileName)
                     ?: return@withContext AttachmentSaveResult.Error("无法解码该图片")
                 return@withContext AttachmentSaveResult.Success(imgEntity.toDomain())
@@ -169,7 +169,7 @@ class AttachmentFileStore(
 
             val entity = AttachmentMetaEntity(
                 id = id,
-                mimeType = mimeType.ifBlank { inferMimeFromName(fileName) },
+                mimeType = extracted.detectedMimeType.ifBlank { mimeType.ifBlank { inferMimeFromName(fileName) } },
                 width = 0,
                 height = 0,
                 sizeBytes = rawBytes.size.toLong(),
@@ -445,7 +445,10 @@ class AttachmentFileStore(
 
     private fun inferMimeFromName(fileName: String): String = when (FileTextExtractor.extensionOf(fileName)) {
         "pdf" -> "application/pdf"
+        "doc" -> "application/msword"
         "docx" -> "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        "rtf" -> "application/rtf"
+        "odt" -> "application/vnd.oasis.opendocument.text"
         "xlsx" -> "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
         "pptx" -> "application/vnd.openxmlformats-officedocument.presentationml.presentation"
         "epub" -> "application/epub+zip"

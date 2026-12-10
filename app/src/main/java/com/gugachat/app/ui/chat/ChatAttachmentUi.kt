@@ -89,8 +89,8 @@ private data class FileBadgeStyle(
     val extLabel: String,
 )
 
-private fun resolveFileStyle(fileName: String, isDark: Boolean): FileBadgeStyle {
-    val ext = FileTextExtractor.extensionOf(fileName)
+private fun resolveFileStyle(fileName: String, mimeType: String, isDark: Boolean): FileBadgeStyle {
+    val ext = FileTextExtractor.resolveEffectiveExtension(fileName, mimeType)
     val label = ext.uppercase(Locale.US).ifBlank { "FILE" }.take(5)
     return when (ext) {
         "pdf" -> FileBadgeStyle(
@@ -157,7 +157,9 @@ fun FileAttachmentCard(
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
     val c = theme.colors
-    val style = remember(meta.fileName, theme.isDark) { resolveFileStyle(meta.fileName, theme.isDark) }
+    val style = remember(meta.fileName, meta.mimeType, theme.isDark) {
+        resolveFileStyle(meta.fileName, meta.mimeType, theme.isDark)
+    }
 
     val sizeLabel = remember(meta.sizeBytes) { formatAttachmentBytes(meta.sizeBytes) }
     val tokLabel = remember(meta.estimatedTokens) {
@@ -300,7 +302,9 @@ fun FilePreviewAndStrategyDialog(
     val theme = LocalAppTheme.current
     val c = theme.colors
     val ctx = LocalContext.current
-    val style = remember(meta.fileName, theme.isDark) { resolveFileStyle(meta.fileName, theme.isDark) }
+    val style = remember(meta.fileName, meta.mimeType, theme.isDark) {
+        resolveFileStyle(meta.fileName, meta.mimeType, theme.isDark)
+    }
 
     var loadedText by remember(meta.id) { mutableStateOf<String?>(null) }
     var isLoading by remember(meta.id) { mutableStateOf(true) }

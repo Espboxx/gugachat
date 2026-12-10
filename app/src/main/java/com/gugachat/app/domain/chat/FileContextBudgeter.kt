@@ -441,7 +441,7 @@ object FileContextBudgeter {
         chunkCount: Int = 0,
     ): String {
         val safeName = meta.fileName.ifBlank { "document.txt" }
-        val ext = FileTextExtractor.extensionOf(safeName).ifBlank { "text" }
+        val ext = FileTextExtractor.resolveEffectiveExtension(safeName, meta.mimeType).ifBlank { "text" }
         val totalTokens = max(1, meta.estimatedTokens)
         val cleanOutline = outline.trim()
         val preview = meta.previewSnippet.replace(Regex("\\s+"), " ").trim().take(120)
@@ -471,7 +471,7 @@ object FileContextBudgeter {
         val cleanText = fullText.trim()
         val totalTokens = max(1, if (meta.estimatedTokens > 0) meta.estimatedTokens else ContextBuilder.estimateTextTokens(cleanText))
         val safeName = meta.fileName.ifBlank { "document.txt" }
-        val ext = FileTextExtractor.extensionOf(safeName).ifBlank { "text" }
+        val ext = FileTextExtractor.resolveEffectiveExtension(safeName, meta.mimeType).ifBlank { "text" }
         val overheadReserve = 80
         val contentBudget = max(320, budgetTokens - overheadReserve)
 

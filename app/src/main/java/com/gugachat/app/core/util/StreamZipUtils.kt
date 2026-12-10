@@ -4,6 +4,7 @@ import java.io.ByteArrayInputStream
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.io.InputStream
+import java.nio.charset.Charset
 import java.util.zip.ZipInputStream
 import kotlin.math.min
 
@@ -85,9 +86,10 @@ object StreamZipUtils {
     inline fun forEachZipEntry(
         zipBytes: ByteArray,
         skipMacOsMeta: Boolean = true,
+        charset: Charset = Charsets.UTF_8,
         block: (normPath: String, zis: ZipInputStream) -> Unit,
     ) {
-        ZipInputStream(ByteArrayInputStream(zipBytes)).use { zis ->
+        ZipInputStream(ByteArrayInputStream(zipBytes), charset).use { zis ->
             while (true) {
                 val entry = zis.nextEntry ?: break
                 try {
