@@ -1,26 +1,26 @@
 {
-  "tag_name": "v0.4.5",
-  "version_name": "0.4.5",
-  "name": "GuGuChat v0.4.5",
-  "published_at": "2026-12-03T04:18:21Z",
-  "html_url": "https://github.com/Espboxx/gugachat/releases/tag/v0.4.5",
+  "tag_name": "v0.4.6",
+  "version_name": "0.4.6",
+  "name": "GuGuChat v0.4.6",
+  "published_at": "2026-12-10T04:21:31Z",
+  "html_url": "https://github.com/Espboxx/gugachat/releases/tag/v0.4.6",
   "cn_download_page": "",
-  "apk_name": "GuGuChat-v0.4.5-arm64-v8a.apk",
-  "apk_size": 26611456,
-  "apk_sha256": "67b4a6951a281a853de91437c8deed3f2c7e0c7830b18e9e601b4c41acb4421b",
-  "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.5/GuGuChat-v0.4.5-arm64-v8a.apk",
+  "apk_name": "GuGuChat-v0.4.6-arm64-v8a.apk",
+  "apk_size": 26513152,
+  "apk_sha256": "535cc40492232f7b484ca7ade63de66e5f03ea85eb0a36c0f8ca6abdd0ff464f",
+  "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.6/GuGuChat-v0.4.6-arm64-v8a.apk",
   "abi_apks": {
     "arm64-v8a": {
-      "apk_name": "GuGuChat-v0.4.5-arm64-v8a.apk",
-      "apk_size": 26611456,
-      "apk_sha256": "67b4a6951a281a853de91437c8deed3f2c7e0c7830b18e9e601b4c41acb4421b",
-      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.5/GuGuChat-v0.4.5-arm64-v8a.apk"
+      "apk_name": "GuGuChat-v0.4.6-arm64-v8a.apk",
+      "apk_size": 26513152,
+      "apk_sha256": "535cc40492232f7b484ca7ade63de66e5f03ea85eb0a36c0f8ca6abdd0ff464f",
+      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.6/GuGuChat-v0.4.6-arm64-v8a.apk"
     },
     "x86_64": {
-      "apk_name": "GuGuChat-v0.4.5-x86_64.apk",
-      "apk_size": 29308580,
-      "apk_sha256": "d673c6c6847624c05fd9cb4e128bd7fa616c7b74f0c254ff6a05f26ffeaad446",
-      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.5/GuGuChat-v0.4.5-x86_64.apk"
+      "apk_name": "GuGuChat-v0.4.6-x86_64.apk",
+      "apk_size": 29210276,
+      "apk_sha256": "f57b81382338cc60a869be65802d80fe12dcb802e928c9f391a3a74beac06e00",
+      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.6/GuGuChat-v0.4.6-x86_64.apk"
     }
   },
   "cn_apk_urls": [],
@@ -31,5 +31,5 @@
     "https://gh-proxy.org/",
     "https://ghfast.top/"
   ],
-  "body": "## GuGuChat v0.4.5\n\n### 下载包选择说明\n- **`GuGuChat-v0.4.5-arm64-v8a.apk`（26,611,456 字节 / 约 25.4 MB，手机/平板真机推荐）**：适用于绝大多数安卓真机，内置自动更新按设备 ABI 自动匹配。\n- **`GuGuChat-v0.4.5-x86_64.apk`（29,308,580 字节 / 约 28.0 MB，电脑模拟器推荐）**：适用于 MuMu / 雷电 / AVD x86_64 等电脑安卓模拟器及 x86 平板。\n\n### 本次更新内容\n\n#### 1. NovelAI 生图新增 Decrisper（`dynamic_thresholding`）开关\n- 在线生图 NovelAI 参数面板将 **「质量标签」** 与 **「Decrisper」** 并排置于「负面提示词」下方顶层区域，支持 V3 / V4 / V4.5 / V5 全版本一键开关（开启时附带作用说明），并移除「高级参数」折叠区中重复的「质量标签」开关。\n- 完整打通 `dynamic_thresholding` 的网关请求序列化、别名解析及跨版本切换保留，参数预设保存/套用与作品「画同款」均可无损回填。\n\n#### 2. 全量生图提示词输入框支持「放大」全屏编辑\n- 为**主提示词、NovelAI 负面提示词、角色正向提示词、角色负面提示词**统一新增 `[放大]` 胶囊按钮与字符数统计，点击即可打开独立全屏提示词编辑器。\n- 全屏编辑器支持自动聚焦、大面积流畅滚动、软键盘自适应贴合底部工具栏、一键复制、清空与实时同步返回，彻底告别底部弹窗内长提示词编辑受限与滚动冲突。\n\n#### 3. 移除 Opus 免费档特判，按真实服务器价格预估费用\n- 移除原先针对 NovelAI 常规尺寸硬编码显示「预计 Opus 免费档 ($0.00)」的特判逻辑，统一优先按服务端通道下发的真实定价（`model_prices` / `image_price_*`）计算费用。\n- 修复 `model_prices` 前缀子串误匹配（改为精确匹配优先，避免 `nai-diffusion-5-full-medium` 被 `nai-diffusion-5-full` 遮蔽）以及 `billing_mode=\"image\"` 多张生成时的张数倍率计算。"
+  "body": "## GuGuChat v0.4.6\n\n### 下载包选择说明\n- **`GuGuChat-v0.4.6-arm64-v8a.apk`（26,513,152 字节 / 约 25.3 MB，手机/平板真机推荐）**：适用于绝大多数安卓真机，内置自动更新按设备 ABI 自动匹配。\n- **`GuGuChat-v0.4.6-x86_64.apk`（29,210,276 字节 / 约 27.9 MB，电脑模拟器推荐）**：适用于 MuMu / 雷电 / AVD x86_64 等电脑安卓模拟器及 x86 平板。\n\n### 本次更新内容\n\n#### 1. 聊天附件解析引擎全面加固（内容优先魔数识别 + 多格式支持）\n- **防误命名与魔数嗅探**：改为内容魔数优先识别，即使微信/QQ/WPS 导出的真实 `.docx` / `.pdf` / `.xlsx` / `.pptx` / `.epub` / `.odt` 被错误命名为 `.xml`、`.txt`、`.doc` 或无后缀文件，也能准确识别真实格式并无乱码提取正文；通过文档选择器误选重命名图片时自动转入图片多模态管线。\n- **复杂文档结构与编码兼容**：\n  - DOCX 支持 GBK/GB18030 ZIP 条目名回退、自定义 `_rels/.rels` 入口、标题样式转 Markdown、内容控件（SDT）、表格多段合并与脚注提取；自动跳过 `<w:del>` 修订删除内容、`<w:instrText>` 域代码及 `<mc:AlternateContent>` 重复回退，并清洗 Android Expat 解析器可能透传的残留 C0 控制字符。\n  - 新增 **RTF（含 GBK 十六进制与 Unicode 转义）**、**ODT**、**Word 2003 XML** 及 **HTML 伪装 `.doc`** 解析；优化 UTF-16 BOM 与局部损坏 UTF-8 文本解码策略。\n- **明确拦截与错误提示**：精准区分**密码加密 OOXML**、**旧版二进制 OLE2 Office（`.doc`/`.wps`/`.xls`/`.ppt`）**与普通二进制/非文档 ZIP 伪装文件，给出清晰引导提示，杜绝乱码注入上下文。\n- **附件徽标与上下文类型同步**：附件卡片、预览弹窗与 Prompt 上下文注入均基于真实嗅探 MIME 展示对应图标与格式标签。\n\n#### 2. 文游体验重构：移除橙光剧场并统一浅色/深色主题\n- 彻底移除橙光剧场舞台视图、多表情立绘差分、场景背景 CG 与 CG 图鉴，收敛为更纯粹流畅的对话流文游体验（完整保留酒馆/跑团模式、SillyTavern 角色卡、世界书、正则、HTML 状态卡片、数值/选项/结局、S&L 存档及 8 个官方预设）。\n- 文游界面全面统一跟随 App 正常浅色/深色主题，安装包体积进一步精简。"
 }
