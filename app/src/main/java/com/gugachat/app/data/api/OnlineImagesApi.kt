@@ -184,6 +184,7 @@ class OnlineImagesApi(
             source_image_index = input.sourceImageIndex,
             root_generation_id = rootId,
             can_regenerate = true,
+            novelai = input.novelai,
         )
         return store.saveGeneration(stub, generated)
     }
@@ -204,6 +205,7 @@ class OnlineImagesApi(
                     action = directGen.action,
                     sourceGenerationId = directGen.source_generation_id,
                     sourceImageIndex = directGen.source_image_index,
+                    novelai = directGen.novelai,
                 ),
             )
         }

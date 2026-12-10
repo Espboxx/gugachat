@@ -100,6 +100,7 @@ import com.gugachat.app.ui.images.ImageEditorDialog
 import com.gugachat.app.ui.images.ImageLightboxDialog
 import com.gugachat.app.ui.images.ImagePresetSheet
 import com.gugachat.app.ui.images.ImageViewModel
+import com.gugachat.app.ui.images.SeedReuseConfirmDialog
 import com.gugachat.app.ui.profile.ProfileScreen
 import com.gugachat.app.ui.profile.ProfileViewModel
 import com.gugachat.app.ui.studio.AssetHubViewModel
@@ -621,7 +622,7 @@ private fun ImageStudioModals(
         ImagePresetSheet(
             presets = state.presets,
             hasSelectedModel = state.models.any { it.id == state.selectedModelId },
-            onApply = { p -> imageVm.applyPreset(p, strings.images.presetsApplied.fmt("name" to p.name)) },
+            onApply = { p -> imageVm.requestApplyPreset(p, strings.images.presetsApplied.fmt("name" to p.name)) },
             onCreate = { name, inc -> imageVm.createPreset(name, inc, strings.images.presetsSaved.fmt("name" to name)) },
             onDelete = { id ->
                 val pName = state.presets.firstOrNull { it.id == id }?.name ?: ""
@@ -637,17 +638,28 @@ private fun ImageStudioModals(
             generation = detail,
             imageIndex = state.detailImageIndex,
             versions = state.detailVersions,
+            resolvedSeed = state.detailResolvedSeed,
+            isResolvingReuseSeed = state.isResolvingReuseSeed,
             onSelectImageIndex = imageVm::setDetailImageIndex,
             onSelectVersion = { v -> imageVm.openDetail(v, 0) },
             onOpenLightbox = { imageVm.openLightbox(detail, state.detailImageIndex) },
             onOpenEditor = { mode -> imageVm.openEditor(detail, state.detailImageIndex, mode) },
-            onDrawSame = { imageVm.reuseParamsToCreate(detail) },
+            onDrawSame = { imageVm.requestReuseParamsToCreate(detail, state.detailImageIndex) },
             onUseAsRef = { imageVm.useGenerationAsReference(detail, state.detailImageIndex) },
             onRegenerate = { imageVm.regenerate(detail.id) },
             onSaveToGallery = { imageVm.saveImageToGallery(ctx, detail.id, state.detailImageIndex, strings.images.savedToGallery) },
             onShare = { imageVm.shareImage(ctx, detail.id, state.detailImageIndex) },
             onDelete = { imageVm.deleteGeneration(detail.id) },
             onDismiss = imageVm::closeDetail,
+        )
+    }
+
+    state.pendingSeedReuse?.let { pending ->
+        SeedReuseConfirmDialog(
+            seed = pending.seed,
+            onReuseSeed = { imageVm.confirmSeedReuse(reuseSeed = true) },
+            onRandomSeed = { imageVm.confirmSeedReuse(reuseSeed = false) },
+            onDismiss = imageVm::dismissSeedReuse,
         )
     }
 

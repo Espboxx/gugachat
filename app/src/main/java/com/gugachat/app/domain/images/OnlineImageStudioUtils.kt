@@ -1,6 +1,7 @@
 package com.gugachat.app.domain.images
 
 import com.gugachat.app.core.util.FormatUtils
+import com.gugachat.app.data.api.OnlineImageGenerationDto
 import com.gugachat.app.data.api.OnlineImageKeyDto
 import com.gugachat.app.data.api.OnlineImageModelDto
 import com.gugachat.app.domain.chat.FreeQuotaUtils
@@ -22,6 +23,11 @@ object OnlineImageStudioUtils {
     fun isNovelAIModel(model: OnlineImageModelDto?): Boolean =
         model?.provider.equals("novelai", ignoreCase = true) ||
             model?.id.orEmpty().lowercase().contains("nai-diffusion")
+
+    fun isNovelAIGeneration(gen: OnlineImageGenerationDto): Boolean =
+        gen.novelai != null ||
+            gen.provider.equals("novelai", ignoreCase = true) ||
+            gen.model.lowercase().contains("nai-diffusion")
 
     fun normalizeDimensionMultiple64(value: Int): Int =
         ((value.coerceIn(64, 4096) + 32) / 64) * 64

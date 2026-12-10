@@ -7,11 +7,17 @@ import com.gugachat.app.core.util.JsonUtils.intOrNull
 import com.gugachat.app.core.util.JsonUtils.longOrNull
 import com.gugachat.app.core.util.JsonUtils.strOrNull
 import kotlinx.serialization.Serializable
+import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.util.Locale
+import java.util.zip.Inflater
 import kotlin.math.abs
 import kotlin.math.roundToInt
 
@@ -59,6 +65,14 @@ object OnlineImageNovelAI {
     const val MAX_STEPS = 28
     const val MAX_SCALE = 10.0
     const val MAX_SEED = 4_294_967_295L
+    private const val MAX_PNG_TEXT_DECOMPRESS_BYTES = 512 * 1024
+    private val PNG_SIGNATURE = byteArrayOf(
+        0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A,
+    )
+    private val METADATA_JSON = Json {
+        ignoreUnknownKeys = true
+        isLenient = true
+    }
 
     val COORD_GRID_COLS = listOf("A", "B", "C", "D", "E")
     val COORD_GRID_VALUES = listOf(0.1f, 0.3f, 0.5f, 0.7f, 0.9f)
@@ -281,7 +295,7 @@ object OnlineImageNovelAI {
         val validSchedules = availableNoiseSchedules(version)
         val rawSchedule = raw.strOrNull("noise_schedule") ?: raw.strOrNull("noiseSchedule") ?: base.noiseSchedule
         val noiseSchedule = if (rawSchedule in validSchedules) rawSchedule else validSchedules.first()
-        val seed = raw.longOrNull("seed")?.takeIf { it in 0L..MAX_SEED }
+        val seed = extractSeedFromJson(raw)
         val sm = if (version == NovelAIVersion.V3) (raw.boolOrNull("sm") ?: base.sm) else false
         val smDyn = if (version == NovelAIVersion.V3) (raw.boolOrNull("sm_dyn") ?: raw.boolOrNull("smDyn") ?: base.smDyn) else false
         val varietyPlus = raw.boolOrNull("varietyPlus")
@@ -336,6 +350,143 @@ object OnlineImageNovelAI {
             useCoords = useCoords,
             characters = parsedChars,
         )
+    }
+
+    fun extractSeedFromJson(raw: JsonObject?): Long? =
+        raw?.longOrNull("seed")?.takeIf { it in 0L..MAX_SEED }
+
+    fun applySeedDecision(
+        params: NovelAIParams,
+        reuseSeed: Boolean,
+        resolvedSeed: Long?,
+    ): NovelAIParams {
+        val targetSeed = if (reuseSeed) {
+            resolvedSeed?.takeIf { it in 0L..MAX_SEED }
+                ?: params.seed?.takeIf { it in 0L..MAX_SEED }
+        } else {
+            null
+        }
+        return params.copy(seed = targetSeed)
+    }
+
+    /**
+     * Extracts a NovelAI generation seed from standard PNG metadata chunks (`tEXt` / `zTXt` / `iTXt`),
+     * checking the NovelAI `Comment` JSON chunk first and falling back to a direct `seed` text chunk.
+     */
+    fun extractSeedFromPngBytes(pngBytes: ByteArray): Long? {
+        if (pngBytes.size < PNG_SIGNATURE.size) return null
+        for (i in PNG_SIGNATURE.indices) {
+            if (pngBytes[i] != PNG_SIGNATURE[i]) return null
+        }
+
+        var directSeedFallback: Long? = null
+        var pos = PNG_SIGNATURE.size
+        while (pos + 12 <= pngBytes.size) {
+            val len = ByteBuffer.wrap(pngBytes, pos, 4).int
+            val totalEnd = pos.toLong() + 12L + len.toLong()
+            if (len < 0 || totalEnd > pngBytes.size.toLong()) break
+            val type = String(pngBytes, pos + 4, 4, StandardCharsets.US_ASCII)
+            val dataStart = pos + 8
+            val dataEnd = dataStart + len
+
+            val parsedChunk = when (type) {
+                "tEXt" -> parsePngTextChunk(pngBytes, dataStart, dataEnd)
+                "zTXt" -> parsePngZtxtChunk(pngBytes, dataStart, dataEnd)
+                "iTXt" -> parsePngItxtChunk(pngBytes, dataStart, dataEnd)
+                else -> null
+            }
+            if (parsedChunk != null) {
+                val key = parsedChunk.first.trim().lowercase(Locale.ROOT)
+                val value = parsedChunk.second
+                when (key) {
+                    "comment" -> {
+                        val obj = runCatching { METADATA_JSON.parseToJsonElement(value) as? JsonObject }.getOrNull()
+                        val seed = extractSeedFromJson(obj)
+                        if (seed != null) return seed
+                    }
+                    "seed" -> {
+                        if (directSeedFallback == null) {
+                            directSeedFallback = value.trim().toLongOrNull()?.takeIf { it in 0L..MAX_SEED }
+                        }
+                    }
+                }
+            }
+            if (type == "IEND") break
+            pos = dataEnd + 4
+        }
+        return directSeedFallback
+    }
+
+    private fun parsePngTextChunk(buf: ByteArray, start: Int, end: Int): Pair<String, String>? {
+        val nul = (start until end).firstOrNull { buf[it] == 0.toByte() } ?: return null
+        val key = String(buf, start, nul - start, StandardCharsets.ISO_8859_1)
+        val raw = buf.copyOfRange(nul + 1, end)
+        val text = runCatching {
+            StandardCharsets.UTF_8.newDecoder()
+                .onMalformedInput(java.nio.charset.CodingErrorAction.REPORT)
+                .onUnmappableCharacter(java.nio.charset.CodingErrorAction.REPORT)
+                .decode(ByteBuffer.wrap(raw))
+                .toString()
+        }.getOrElse { String(raw, StandardCharsets.ISO_8859_1) }
+        return key to text
+    }
+
+    private fun parsePngZtxtChunk(buf: ByteArray, start: Int, end: Int): Pair<String, String>? {
+        val nul = (start until end).firstOrNull { buf[it] == 0.toByte() } ?: return null
+        if (nul + 2 > end) return null
+        val compressionMethod = buf[nul + 1].toInt() and 0xFF
+        if (compressionMethod != 0) return null
+        val key = String(buf, start, nul - start, StandardCharsets.ISO_8859_1)
+        val inflated = inflateBounded(buf, nul + 2, end - (nul + 2)) ?: return null
+        return key to String(inflated, StandardCharsets.UTF_8)
+    }
+
+    private fun parsePngItxtChunk(buf: ByteArray, start: Int, end: Int): Pair<String, String>? {
+        val nul1 = (start until end).firstOrNull { buf[it] == 0.toByte() } ?: return null
+        val key = String(buf, start, nul1 - start, StandardCharsets.ISO_8859_1)
+        if (nul1 + 3 > end) return null
+        val compressionFlag = buf[nul1 + 1].toInt() and 0xFF
+        val compressionMethod = buf[nul1 + 2].toInt() and 0xFF
+        var p = nul1 + 3
+        val nul2 = (p until end).firstOrNull { buf[it] == 0.toByte() } ?: return null
+        p = nul2 + 1
+        val nul3 = (p until end).firstOrNull { buf[it] == 0.toByte() } ?: return null
+        p = nul3 + 1
+        if (p > end) return null
+        return if (compressionFlag == 0) {
+            key to String(buf, p, end - p, StandardCharsets.UTF_8)
+        } else if (compressionFlag == 1 && compressionMethod == 0) {
+            val inflated = inflateBounded(buf, p, end - p) ?: return null
+            key to String(inflated, StandardCharsets.UTF_8)
+        } else {
+            null
+        }
+    }
+
+    private fun inflateBounded(buf: ByteArray, offset: Int, length: Int): ByteArray? {
+        if (length <= 0) return null
+        val inflater = Inflater()
+        return try {
+            inflater.setInput(buf, offset, length)
+            val baos = ByteArrayOutputStream()
+            val tmp = ByteArray(4096)
+            var total = 0
+            while (!inflater.finished()) {
+                val n = inflater.inflate(tmp)
+                if (n == 0) {
+                    if (inflater.needsInput() || inflater.needsDictionary()) break
+                } else {
+                    total += n
+                    if (total > MAX_PNG_TEXT_DECOMPRESS_BYTES) return null
+                    baos.write(tmp, 0, n)
+                }
+            }
+            baos.toByteArray()
+        } catch (_: Throwable) {
+            null
+        } finally {
+            inflater.end()
+        }
     }
 
     fun countCharactersInPayload(raw: JsonObject?): Int {

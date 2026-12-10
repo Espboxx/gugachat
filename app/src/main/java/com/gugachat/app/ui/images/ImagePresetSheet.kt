@@ -56,6 +56,7 @@ import com.gugachat.app.core.theme.GuSwitchRow
 import com.gugachat.app.core.theme.GuTextField
 import com.gugachat.app.core.theme.LocalAppTheme
 import com.gugachat.app.data.api.OnlineImagePresetDto
+import com.gugachat.app.domain.images.OnlineImageNovelAI
 
 @OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
@@ -246,6 +247,12 @@ fun ImagePresetSheet(
                                                     .joinToString(" · ")
                                                 if (sizeLabel.isNotBlank()) {
                                                     GuBadge(sizeLabel, variant = GuBadgeVariant.NEUTRAL)
+                                                }
+                                                val presetSeed = remember(preset.novelai) {
+                                                    OnlineImageNovelAI.extractSeedFromJson(preset.novelai)
+                                                }
+                                                if (presetSeed != null) {
+                                                    GuBadge("#$presetSeed", variant = GuBadgeVariant.HONEY)
                                                 }
                                             }
                                         }

@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.Palette
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material.icons.filled.ZoomIn
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -60,6 +61,7 @@ import androidx.compose.ui.unit.sp
 import com.gugachat.app.AppContainer
 import com.gugachat.app.core.i18n.AppLanguage
 import com.gugachat.app.core.i18n.LocalAppStrings
+import com.gugachat.app.core.i18n.fmt
 import com.gugachat.app.core.theme.GuBadge
 import com.gugachat.app.core.theme.GuBadgeVariant
 import com.gugachat.app.core.theme.GuButton
@@ -82,6 +84,8 @@ fun ImageDetailSheet(
     generation: OnlineImageGenerationDto,
     imageIndex: Int,
     versions: List<OnlineImageGenerationDto>,
+    resolvedSeed: Long? = null,
+    isResolvingReuseSeed: Boolean = false,
     onSelectImageIndex: (Int) -> Unit,
     onSelectVersion: (OnlineImageGenerationDto) -> Unit,
     onOpenLightbox: () -> Unit,
@@ -339,6 +343,18 @@ fun ImageDetailSheet(
                                 variant = GuBadgeVariant.HONEY,
                             )
                         }
+                        if (resolvedSeed != null) {
+                            GuBadge(
+                                text = strings.images.detailSeedBadge.fmt("seed" to resolvedSeed),
+                                variant = GuBadgeVariant.HONEY,
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable {
+                                        com.gugachat.app.core.util.ClipboardUtils.copyText(ctx, "seed", resolvedSeed.toString())
+                                        container.toastController.show(strings.common.copied)
+                                    },
+                            )
+                        }
                         GuBadge(
                             strings.images.statuses[generation.status] ?: generation.status,
                             variant = if (generation.status == "completed") GuBadgeVariant.EMERALD else GuBadgeVariant.AMBER,
@@ -413,10 +429,19 @@ fun ImageDetailSheet(
                     }
                     GuButton(
                         onClick = onDrawSame,
+                        enabled = !isResolvingReuseSeed,
                         variant = GuButtonVariant.PRIMARY,
                         modifier = Modifier.weight(1.15f),
                     ) {
-                        Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                        if (isResolvingReuseSeed) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 2.dp,
+                                color = Color.White,
+                            )
+                        } else {
+                            Icon(Icons.Default.Palette, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
                         Spacer(Modifier.width(6.dp))
                         Text(
                             text = strings.images.actionDrawSame,

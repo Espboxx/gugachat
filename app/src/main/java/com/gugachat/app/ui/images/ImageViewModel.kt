@@ -13,8 +13,10 @@ import android.provider.MediaStore
 import androidx.core.content.FileProvider
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import coil.annotation.ExperimentalCoilApi
 import com.gugachat.app.AppContainer
 import com.gugachat.app.AuthSessionState
+import com.gugachat.app.core.util.ServerUrlUtils
 import com.gugachat.app.data.api.ImageBinaryUpload
 import com.gugachat.app.data.api.OnlineImageGenerationDto
 import com.gugachat.app.data.api.OnlineImageKeyDto
@@ -45,6 +47,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.updateAndGet
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
@@ -63,6 +66,22 @@ data class EditorTarget(
     val imageIndex: Int,
     val mode: ImageEditMode = ImageEditMode.EDIT,
 )
+
+sealed interface PendingSeedReuse {
+    val seed: Long
+
+    data class Generation(
+        val generation: OnlineImageGenerationDto,
+        val imageIndex: Int,
+        override val seed: Long,
+    ) : PendingSeedReuse
+
+    data class Preset(
+        val preset: OnlineImagePresetDto,
+        val toastText: String,
+        override val seed: Long,
+    ) : PendingSeedReuse
+}
 
 data class ImageUiState(
     val enabled: Boolean = true,
@@ -92,6 +111,9 @@ data class ImageUiState(
     val selectedDetail: OnlineImageGenerationDto? = null,
     val detailImageIndex: Int = 0,
     val detailVersions: List<OnlineImageGenerationDto> = emptyList(),
+    val detailResolvedSeed: Long? = null,
+    val isResolvingReuseSeed: Boolean = false,
+    val pendingSeedReuse: PendingSeedReuse? = null,
     val lightboxTarget: Pair<OnlineImageGenerationDto, Int>? = null,
     val editorTarget: EditorTarget? = null,
     val batchMode: Boolean = false,
@@ -107,6 +129,9 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
 
     private var pollJob: Job? = null
     private var loadKeyModelsJob: Job? = null
+    private var detailSeedJob: Job? = null
+    private var reuseSeedJob: Job? = null
+    private val resolvedSeedCache = LinkedHashMap<Pair<String, Int>, Long?>()
     private var pendingPortraitCallback: (suspend (ByteArray) -> Unit)? = null
     private var pendingPortraitGenId: String? = null
 
@@ -265,7 +290,14 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
         }
         _ui.update { it.copy(showCreateSheet = show) }
     }
-    fun setShowPresetSheet(show: Boolean) { _ui.update { it.copy(showPresetSheet = show) } }
+    fun setShowPresetSheet(show: Boolean) {
+        _ui.update {
+            it.copy(
+                showPresetSheet = show,
+                pendingSeedReuse = if (!show && it.pendingSeedReuse is PendingSeedReuse.Preset) null else it.pendingSeedReuse,
+            )
+        }
+    }
 
     fun addReferenceImageUri(uri: Uri, contentResolver: ContentResolver) {
         val maxRefs = (_ui.value.models.firstOrNull { it.id == _ui.value.selectedModelId }?.max_reference_images ?: 5).coerceIn(1, 5)
@@ -674,7 +706,17 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
     }
 
     fun openDetail(gen: OnlineImageGenerationDto, index: Int = 0) {
-        _ui.update { it.copy(selectedDetail = gen, detailImageIndex = index, detailVersions = listOf(gen)) }
+        reuseSeedJob?.cancel()
+        _ui.update {
+            it.copy(
+                selectedDetail = gen,
+                detailImageIndex = index,
+                detailVersions = listOf(gen),
+                isResolvingReuseSeed = false,
+                pendingSeedReuse = if (it.pendingSeedReuse is PendingSeedReuse.Generation) null else it.pendingSeedReuse,
+            )
+        }
+        probeDetailSeed(gen, index)
         viewModelScope.launch {
             runCatching {
                 val vers = container.onlineImagesApi.versions(gen.id)
@@ -687,14 +729,229 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun closeDetail() { _ui.update { it.copy(selectedDetail = null) } }
-    fun setDetailImageIndex(idx: Int) { _ui.update { it.copy(detailImageIndex = idx) } }
+    fun closeDetail() {
+        detailSeedJob?.cancel()
+        reuseSeedJob?.cancel()
+        _ui.update {
+            it.copy(
+                selectedDetail = null,
+                detailResolvedSeed = null,
+                isResolvingReuseSeed = false,
+                pendingSeedReuse = if (it.pendingSeedReuse is PendingSeedReuse.Generation) null else it.pendingSeedReuse,
+            )
+        }
+    }
+
+    fun setDetailImageIndex(idx: Int) {
+        _ui.update { it.copy(detailImageIndex = idx) }
+        _ui.value.selectedDetail?.let { probeDetailSeed(it, idx) }
+    }
+
     fun openLightbox(gen: OnlineImageGenerationDto, index: Int) { _ui.update { it.copy(lightboxTarget = gen to index) } }
     fun closeLightbox() { _ui.update { it.copy(lightboxTarget = null) } }
     fun openEditor(gen: OnlineImageGenerationDto, index: Int = 0, mode: ImageEditMode = ImageEditMode.EDIT) {
-        _ui.update { it.copy(editorTarget = EditorTarget(gen, index, mode), selectedDetail = null) }
+        detailSeedJob?.cancel()
+        reuseSeedJob?.cancel()
+        _ui.update {
+            it.copy(
+                editorTarget = EditorTarget(gen, index, mode),
+                selectedDetail = null,
+                detailResolvedSeed = null,
+                isResolvingReuseSeed = false,
+            )
+        }
     }
     fun closeEditor() { _ui.update { it.copy(editorTarget = null) } }
+
+    private fun cacheResolvedSeed(key: Pair<String, Int>, seed: Long?) {
+        synchronized(resolvedSeedCache) {
+            if (resolvedSeedCache.size >= 200 && !resolvedSeedCache.containsKey(key)) {
+                val oldestKey = resolvedSeedCache.entries.firstOrNull()?.key
+                if (oldestKey != null) resolvedSeedCache.remove(oldestKey)
+            }
+            resolvedSeedCache[key] = seed
+        }
+    }
+
+    private fun getCachedSeedEntry(key: Pair<String, Int>): Pair<Boolean, Long?> =
+        synchronized(resolvedSeedCache) {
+            if (resolvedSeedCache.containsKey(key)) true to resolvedSeedCache[key] else false to null
+        }
+
+    @OptIn(ExperimentalCoilApi::class)
+    private suspend fun readOriginalBytesForSeed(gen: OnlineImageGenerationDto, imageIndex: Int): ByteArray? =
+        withContext(Dispatchers.IO) {
+            container.directImageStore.readImageBytes(gen.id, imageIndex)?.let { return@withContext it }
+            val baseUrl = ServerUrlUtils.normalizeServerUrl(container.settingsState.value.serverUrl)
+            if (baseUrl.isNotEmpty()) {
+                val relPath = container.onlineImagesApi.contentEndpointPath(
+                    id = gen.id,
+                    index = imageIndex,
+                    variant = "original",
+                    revision = gen.updated_at ?: gen.created_at,
+                )
+                val url = ServerUrlUtils.buildApiUrl(baseUrl, relPath)
+                val cached = runCatching {
+                    container.imageLoader.diskCache?.openSnapshot(url)?.use { snap ->
+                        snap.data.toFile().readBytes()
+                    }
+                }.getOrNull()
+                if (cached != null && cached.isNotEmpty()) return@withContext cached
+            }
+            container.onlineImagesApi.contentBytes(
+                id = gen.id,
+                index = imageIndex,
+                variant = "original",
+                revision = gen.updated_at ?: gen.created_at,
+            )
+        }
+
+    private fun probeDetailSeed(gen: OnlineImageGenerationDto, index: Int) {
+        detailSeedJob?.cancel()
+        val safeIdx = index.coerceIn(0, (gen.images.size - 1).coerceAtLeast(0))
+        val jsonSeed = OnlineImageNovelAI.extractSeedFromJson(gen.novelai)
+        val cacheKey = gen.id to safeIdx
+        val (hasCached, cachedSeed) = getCachedSeedEntry(cacheKey)
+        if (hasCached) {
+            _ui.update { cur ->
+                if (cur.selectedDetail?.id == gen.id && cur.detailImageIndex == index) {
+                    cur.copy(detailResolvedSeed = cachedSeed ?: jsonSeed)
+                } else {
+                    cur
+                }
+            }
+            return
+        }
+
+        _ui.update { cur ->
+            if (cur.selectedDetail?.id == gen.id && cur.detailImageIndex == index) {
+                cur.copy(detailResolvedSeed = jsonSeed)
+            } else {
+                cur
+            }
+        }
+
+        val shouldProbePng = OnlineImageStudioUtils.isNovelAIGeneration(gen) &&
+            gen.images.isNotEmpty() &&
+            (jsonSeed == null || gen.images.size > 1)
+        if (!shouldProbePng) return
+
+        detailSeedJob = viewModelScope.launch {
+            val pngSeed = try {
+                val bytes = readOriginalBytesForSeed(gen, safeIdx) ?: return@launch
+                val extracted = withContext(Dispatchers.Default) {
+                    OnlineImageNovelAI.extractSeedFromPngBytes(bytes)
+                }
+                cacheResolvedSeed(cacheKey, extracted)
+                extracted
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                return@launch
+            }
+            val effective = pngSeed ?: jsonSeed
+            _ui.update { cur ->
+                if (cur.selectedDetail?.id == gen.id && cur.detailImageIndex == index) {
+                    cur.copy(detailResolvedSeed = effective)
+                } else {
+                    cur
+                }
+            }
+        }
+    }
+
+    fun requestReuseParamsToCreate(gen: OnlineImageGenerationDto, imageIndex: Int = _ui.value.detailImageIndex) {
+        if (_ui.value.isResolvingReuseSeed) return
+        val safeIdx = imageIndex.coerceIn(0, (gen.images.size - 1).coerceAtLeast(0))
+        val jsonSeed = OnlineImageNovelAI.extractSeedFromJson(gen.novelai)
+        val cacheKey = gen.id to safeIdx
+        val (hasCached, cachedSeed) = getCachedSeedEntry(cacheKey)
+
+        if (hasCached) {
+            val effective = cachedSeed ?: jsonSeed
+            if (effective != null) {
+                _ui.update { it.copy(pendingSeedReuse = PendingSeedReuse.Generation(gen, safeIdx, effective)) }
+            } else {
+                reuseParamsToCreate(gen, reuseSeed = false, resolvedSeed = null)
+            }
+            return
+        }
+
+        if (jsonSeed != null && gen.images.size <= 1) {
+            _ui.update { it.copy(pendingSeedReuse = PendingSeedReuse.Generation(gen, safeIdx, jsonSeed)) }
+            return
+        }
+
+        val shouldProbePng = OnlineImageStudioUtils.isNovelAIGeneration(gen) && gen.images.isNotEmpty()
+        if (!shouldProbePng) {
+            if (jsonSeed != null) {
+                _ui.update { it.copy(pendingSeedReuse = PendingSeedReuse.Generation(gen, safeIdx, jsonSeed)) }
+            } else {
+                reuseParamsToCreate(gen, reuseSeed = false, resolvedSeed = null)
+            }
+            return
+        }
+
+        reuseSeedJob?.cancel()
+        reuseSeedJob = viewModelScope.launch {
+            _ui.update { it.copy(isResolvingReuseSeed = true) }
+            val resolved: Long? = try {
+                val pngSeed = withTimeoutOrNull(3_000L) {
+                    val bytes = readOriginalBytesForSeed(gen, safeIdx) ?: return@withTimeoutOrNull null
+                    val extracted = withContext(Dispatchers.Default) {
+                        OnlineImageNovelAI.extractSeedFromPngBytes(bytes)
+                    }
+                    cacheResolvedSeed(cacheKey, extracted)
+                    extracted
+                }
+                pngSeed ?: jsonSeed
+            } catch (ce: CancellationException) {
+                throw ce
+            } catch (_: Throwable) {
+                jsonSeed
+            } finally {
+                _ui.update { it.copy(isResolvingReuseSeed = false) }
+            }
+            if (_ui.value.selectedDetail?.id == gen.id && _ui.value.detailImageIndex == imageIndex) {
+                _ui.update { it.copy(detailResolvedSeed = resolved) }
+            }
+            if (resolved != null) {
+                _ui.update { it.copy(pendingSeedReuse = PendingSeedReuse.Generation(gen, safeIdx, resolved)) }
+            } else {
+                reuseParamsToCreate(gen, reuseSeed = false, resolvedSeed = null)
+            }
+        }
+    }
+
+    fun requestApplyPreset(preset: OnlineImagePresetDto, toastText: String) {
+        val seed = OnlineImageNovelAI.extractSeedFromJson(preset.novelai)
+        if (seed != null) {
+            _ui.update { it.copy(pendingSeedReuse = PendingSeedReuse.Preset(preset, toastText, seed)) }
+        } else {
+            applyPreset(preset, toastText, reuseSeed = false)
+        }
+    }
+
+    fun confirmSeedReuse(reuseSeed: Boolean) {
+        val pending = _ui.value.pendingSeedReuse ?: return
+        _ui.update { it.copy(pendingSeedReuse = null) }
+        when (pending) {
+            is PendingSeedReuse.Generation -> reuseParamsToCreate(
+                gen = pending.generation,
+                reuseSeed = reuseSeed,
+                resolvedSeed = pending.seed,
+            )
+            is PendingSeedReuse.Preset -> applyPreset(
+                preset = pending.preset,
+                toastText = pending.toastText,
+                reuseSeed = reuseSeed,
+            )
+        }
+    }
+
+    fun dismissSeedReuse() {
+        _ui.update { it.copy(pendingSeedReuse = null) }
+    }
 
     fun regenerate(genId: String) {
         viewModelScope.launch {
@@ -703,6 +960,7 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
                 _ui.update { cur ->
                     cur.copy(
                         selectedDetail = null,
+                        detailResolvedSeed = null,
                         generations = listOf(created) + cur.generations.filterNot { it.id == created.id },
                     )
                 }
@@ -715,9 +973,23 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun reuseParamsToCreate(gen: OnlineImageGenerationDto) {
+    fun reuseParamsToCreate(
+        gen: OnlineImageGenerationDto,
+        reuseSeed: Boolean = true,
+        resolvedSeed: Long? = null,
+    ) {
+        detailSeedJob?.cancel()
+        reuseSeedJob?.cancel()
         val parsedNai = gen.novelai?.let { raw ->
             runCatching { OnlineImageNovelAI.parseNovelAIParams(raw, modelId = gen.model) }.getOrNull()
+        }
+        val nextNai = when {
+            parsedNai != null -> OnlineImageNovelAI.applySeedDecision(parsedNai, reuseSeed, resolvedSeed)
+            OnlineImageStudioUtils.isNovelAIGeneration(gen) -> {
+                val defaults = OnlineImageNovelAI.defaultParamsForVersion(OnlineImageNovelAI.detectVersion(gen.model))
+                OnlineImageNovelAI.applySeedDecision(defaults, reuseSeed, resolvedSeed)
+            }
+            else -> null
         }
         val targetModelId = gen.model.takeIf { it.isNotBlank() }
         _ui.update { state ->
@@ -727,8 +999,11 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
                 count = gen.requested_count.coerceIn(1, 8),
                 aspectRatio = gen.aspect_ratio.ifBlank { "auto" },
                 resolution = gen.resolution.ifBlank { "auto" },
-                novelaiParams = parsedNai ?: state.novelaiParams,
+                novelaiParams = nextNai ?: state.novelaiParams,
                 selectedDetail = null,
+                detailResolvedSeed = null,
+                isResolvingReuseSeed = false,
+                pendingSeedReuse = null,
                 showCreateSheet = true,
             )
         }
@@ -736,7 +1011,7 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
             selectKeyInternal(
                 keyId = gen.api_key_id,
                 preferredModelId = targetModelId,
-                preserveNovelaiParams = parsedNai != null,
+                preserveNovelaiParams = nextNai != null,
             )
         }
     }
@@ -940,9 +1215,15 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
         }
     }
 
-    fun applyPreset(preset: OnlineImagePresetDto, toastText: String) {
+    fun applyPreset(
+        preset: OnlineImagePresetDto,
+        toastText: String,
+        reuseSeed: Boolean = true,
+    ) {
         val parsedNai = preset.novelai?.let { raw ->
             runCatching { OnlineImageNovelAI.parseNovelAIParams(raw, modelId = preset.model) }.getOrNull()
+        }?.let { params ->
+            OnlineImageNovelAI.applySeedDecision(params, reuseSeed, params.seed)
         }
         val targetModelId = preset.model.takeIf { it.isNotBlank() }
         _ui.update { state ->
@@ -954,6 +1235,7 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
                 prompt = if (preset.include_prompt && !preset.prompt.isNullOrBlank()) preset.prompt else state.prompt,
                 novelaiParams = parsedNai ?: state.novelaiParams,
                 showPresetSheet = false,
+                pendingSeedReuse = null,
             )
         }
         val targetKey = preset.api_key_id?.takeIf { it != 0L }
@@ -991,11 +1273,17 @@ class ImageViewModel(private val container: AppContainer) : ViewModel() {
                 for (id in activeIds) {
                     try {
                         val fresh = container.onlineImagesApi.get(id)
-                        _ui.update { cur ->
+                        val updatedState = _ui.updateAndGet { cur ->
                             cur.copy(
                                 generations = cur.generations.map { if (it.id == id) fresh else it },
                                 selectedDetail = if (cur.selectedDetail?.id == id) fresh else cur.selectedDetail,
                             )
+                        }
+                        if (updatedState.selectedDetail?.id == id &&
+                            updatedState.detailResolvedSeed == null &&
+                            fresh.images.isNotEmpty()
+                        ) {
+                            probeDetailSeed(fresh, updatedState.detailImageIndex)
                         }
                         if (id == pendingPortraitGenId && !OnlineImageStudioUtils.isActiveJobStatus(fresh.status)) {
                             deliverPendingPortraitIfSucceeded(fresh)

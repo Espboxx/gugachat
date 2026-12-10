@@ -1,5 +1,6 @@
 package com.gugachat.app.domain.images
 
+import com.gugachat.app.data.api.OnlineImageGenerationDto
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonArray
@@ -8,8 +9,14 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
+import java.io.ByteArrayOutputStream
+import java.nio.ByteBuffer
+import java.nio.charset.StandardCharsets
+import java.util.zip.CRC32
+import java.util.zip.Deflater
 
 class OnlineImageNovelAITest {
 
@@ -269,5 +276,190 @@ class OnlineImageNovelAITest {
         assertFalse(adaptedToV5.sm)
         val adaptedBackToV3 = OnlineImageNovelAI.adaptParamsForVersion(adaptedToV5, NovelAIVersion.V3)
         assertTrue(adaptedBackToV3.dynamicThresholding)
+    }
+
+    @Test
+    fun extractSeedFromJson_validatesBoundsAndHandlesMissing() {
+        assertNull(OnlineImageNovelAI.extractSeedFromJson(null))
+        assertNull(OnlineImageNovelAI.extractSeedFromJson(buildJsonObject { put("steps", 28) }))
+        assertEquals(0L, OnlineImageNovelAI.extractSeedFromJson(buildJsonObject { put("seed", 0L) }))
+        assertEquals(
+            OnlineImageNovelAI.MAX_SEED,
+            OnlineImageNovelAI.extractSeedFromJson(buildJsonObject { put("seed", OnlineImageNovelAI.MAX_SEED) }),
+        )
+        assertNull(OnlineImageNovelAI.extractSeedFromJson(buildJsonObject { put("seed", -1L) }))
+        assertNull(OnlineImageNovelAI.extractSeedFromJson(buildJsonObject { put("seed", OnlineImageNovelAI.MAX_SEED + 1L) }))
+        assertNull(OnlineImageNovelAI.extractSeedFromJson(buildJsonObject { put("seed", "not-a-number") }))
+    }
+
+    @Test
+    fun applySeedDecision_reusesOrClearsSeedWithoutAlteringOtherParams() {
+        val base = OnlineImageNovelAI.defaultParamsForVersion(NovelAIVersion.V4_5).copy(
+            negativePrompt = "bad hands",
+            steps = 24,
+            scale = 6.5,
+            seed = 111222333L,
+            dynamicThresholding = true,
+            characters = listOf(NovelAICharacterPrompt("1girl", "blurry", 0.3f, 0.5f)),
+        )
+
+        val kept = OnlineImageNovelAI.applySeedDecision(base, reuseSeed = true, resolvedSeed = 987654321L)
+        assertEquals(987654321L, kept.seed)
+        assertEquals("bad hands", kept.negativePrompt)
+        assertEquals(24, kept.steps)
+        assertEquals(6.5, kept.scale, 0.0001)
+        assertTrue(kept.dynamicThresholding)
+        assertEquals(1, kept.characters.size)
+
+        val keptExisting = OnlineImageNovelAI.applySeedDecision(base, reuseSeed = true, resolvedSeed = null)
+        assertEquals(111222333L, keptExisting.seed)
+
+        val randomized = OnlineImageNovelAI.applySeedDecision(base, reuseSeed = false, resolvedSeed = 987654321L)
+        assertNull(randomized.seed)
+        assertEquals("bad hands", randomized.negativePrompt)
+        assertEquals(24, randomized.steps)
+        assertTrue(randomized.dynamicThresholding)
+        assertEquals(1, randomized.characters.size)
+    }
+
+    @Test
+    fun extractSeedFromPngBytes_readsTextZtxtItxtAndRejectsNonPng() {
+        val commentJson = """{"prompt":"1girl, moonlit garden","steps":28,"seed":3141592653,"scale":5.5}"""
+
+        val textPng = buildMinimalPngWithChunks(
+            listOf("tEXt" to buildTextChunkPayload("Comment", commentJson)),
+        )
+        assertEquals(3141592653L, OnlineImageNovelAI.extractSeedFromPngBytes(textPng))
+
+        val ztxtPng = buildMinimalPngWithChunks(
+            listOf("zTXt" to buildZtxtChunkPayload("Comment", commentJson)),
+        )
+        assertEquals(3141592653L, OnlineImageNovelAI.extractSeedFromPngBytes(ztxtPng))
+
+        val itxtPlainPng = buildMinimalPngWithChunks(
+            listOf("iTXt" to buildItxtChunkPayload("Comment", commentJson, compressed = false)),
+        )
+        assertEquals(3141592653L, OnlineImageNovelAI.extractSeedFromPngBytes(itxtPlainPng))
+
+        val itxtCompressedPng = buildMinimalPngWithChunks(
+            listOf("iTXt" to buildItxtChunkPayload("Comment", commentJson, compressed = true)),
+        )
+        assertEquals(3141592653L, OnlineImageNovelAI.extractSeedFromPngBytes(itxtCompressedPng))
+
+        val directSeedPng = buildMinimalPngWithChunks(
+            listOf("tEXt" to buildTextChunkPayload("seed", "424242")),
+        )
+        assertEquals(424242L, OnlineImageNovelAI.extractSeedFromPngBytes(directSeedPng))
+
+        val noMetaPng = buildMinimalPngWithChunks(emptyList())
+        assertNull(OnlineImageNovelAI.extractSeedFromPngBytes(noMetaPng))
+
+        val badJsonPng = buildMinimalPngWithChunks(
+            listOf("tEXt" to buildTextChunkPayload("Comment", "not valid json")),
+        )
+        assertNull(OnlineImageNovelAI.extractSeedFromPngBytes(badJsonPng))
+
+        assertNull(OnlineImageNovelAI.extractSeedFromPngBytes(byteArrayOf(0xFF.toByte(), 0xD8.toByte(), 0xFF.toByte(), 0xE0.toByte())))
+        assertNull(OnlineImageNovelAI.extractSeedFromPngBytes(ByteArray(0)))
+    }
+
+    @Test
+    fun isNovelAIGeneration_detectsByPayloadProviderOrModel() {
+        assertTrue(
+            OnlineImageStudioUtils.isNovelAIGeneration(
+                OnlineImageGenerationDto(id = "g1", provider = "openai", model = "custom", novelai = buildJsonObject { put("steps", 28) }),
+            ),
+        )
+        assertTrue(
+            OnlineImageStudioUtils.isNovelAIGeneration(
+                OnlineImageGenerationDto(id = "g2", provider = "novelai", model = "any-model"),
+            ),
+        )
+        assertTrue(
+            OnlineImageStudioUtils.isNovelAIGeneration(
+                OnlineImageGenerationDto(id = "g3", provider = "custom", model = "nai-diffusion-4-5-full"),
+            ),
+        )
+        assertFalse(
+            OnlineImageStudioUtils.isNovelAIGeneration(
+                OnlineImageGenerationDto(id = "g4", provider = "openai", model = "gpt-image-1"),
+            ),
+        )
+    }
+
+    private fun buildMinimalPngWithChunks(extraChunks: List<Pair<String, ByteArray>>): ByteArray {
+        val out = ByteArrayOutputStream()
+        out.write(byteArrayOf(0x89.toByte(), 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A))
+        val ihdr = ByteBuffer.allocate(13)
+            .putInt(1)
+            .putInt(1)
+            .put(8)
+            .put(2)
+            .put(0)
+            .put(0)
+            .put(0)
+            .array()
+        writePngChunk(out, "IHDR", ihdr)
+        for ((type, payload) in extraChunks) {
+            writePngChunk(out, type, payload)
+        }
+        writePngChunk(out, "IEND", ByteArray(0))
+        return out.toByteArray()
+    }
+
+    private fun writePngChunk(out: ByteArrayOutputStream, type: String, data: ByteArray) {
+        val typeBytes = type.toByteArray(StandardCharsets.US_ASCII)
+        val crc = CRC32().apply {
+            update(typeBytes)
+            update(data)
+        }.value.toInt()
+        out.write(ByteBuffer.allocate(4).putInt(data.size).array())
+        out.write(typeBytes)
+        out.write(data)
+        out.write(ByteBuffer.allocate(4).putInt(crc).array())
+    }
+
+    private fun buildTextChunkPayload(keyword: String, text: String): ByteArray {
+        val baos = ByteArrayOutputStream()
+        baos.write(keyword.toByteArray(StandardCharsets.ISO_8859_1))
+        baos.write(0)
+        baos.write(text.toByteArray(StandardCharsets.UTF_8))
+        return baos.toByteArray()
+    }
+
+    private fun buildZtxtChunkPayload(keyword: String, text: String): ByteArray {
+        val baos = ByteArrayOutputStream()
+        baos.write(keyword.toByteArray(StandardCharsets.ISO_8859_1))
+        baos.write(0)
+        baos.write(0) // zlib deflate
+        baos.write(deflateBytes(text.toByteArray(StandardCharsets.UTF_8)))
+        return baos.toByteArray()
+    }
+
+    private fun buildItxtChunkPayload(keyword: String, text: String, compressed: Boolean): ByteArray {
+        val baos = ByteArrayOutputStream()
+        baos.write(keyword.toByteArray(StandardCharsets.ISO_8859_1))
+        baos.write(0)
+        baos.write(if (compressed) 1 else 0)
+        baos.write(0) // compression method
+        baos.write(0) // empty language tag
+        baos.write(0) // empty translated keyword
+        val textBytes = text.toByteArray(StandardCharsets.UTF_8)
+        baos.write(if (compressed) deflateBytes(textBytes) else textBytes)
+        return baos.toByteArray()
+    }
+
+    private fun deflateBytes(input: ByteArray): ByteArray {
+        val deflater = Deflater()
+        deflater.setInput(input)
+        deflater.finish()
+        val out = ByteArrayOutputStream()
+        val buf = ByteArray(1024)
+        while (!deflater.finished()) {
+            val n = deflater.deflate(buf)
+            if (n > 0) out.write(buf, 0, n)
+        }
+        deflater.end()
+        return out.toByteArray()
     }
 }
