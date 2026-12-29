@@ -1,26 +1,26 @@
 {
-  "tag_name": "v0.4.7",
-  "version_name": "0.4.7",
-  "name": "GuGuChat v0.4.7",
-  "published_at": "2026-12-10T05:01:49Z",
-  "html_url": "https://github.com/Espboxx/gugachat/releases/tag/v0.4.7",
+  "tag_name": "v0.4.8",
+  "version_name": "0.4.8",
+  "name": "GuGuChat v0.4.8",
+  "published_at": "2026-12-29T15:58:23Z",
+  "html_url": "https://github.com/Espboxx/gugachat/releases/tag/v0.4.8",
   "cn_download_page": "",
-  "apk_name": "GuGuChat-v0.4.7-arm64-v8a.apk",
+  "apk_name": "GuGuChat-v0.4.8-arm64-v8a.apk",
   "apk_size": 26529536,
-  "apk_sha256": "b1864704308189ed37df3e5f57e05eee1b9c8041736e5e7aa317ae9fd7289930",
-  "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.7/GuGuChat-v0.4.7-arm64-v8a.apk",
+  "apk_sha256": "1a4403f83ad64cd08484f2dc661e05d9504db7b75ba118b64d56b4122c8a199f",
+  "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.8/GuGuChat-v0.4.8-arm64-v8a.apk",
   "abi_apks": {
     "arm64-v8a": {
-      "apk_name": "GuGuChat-v0.4.7-arm64-v8a.apk",
+      "apk_name": "GuGuChat-v0.4.8-arm64-v8a.apk",
       "apk_size": 26529536,
-      "apk_sha256": "b1864704308189ed37df3e5f57e05eee1b9c8041736e5e7aa317ae9fd7289930",
-      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.7/GuGuChat-v0.4.7-arm64-v8a.apk"
+      "apk_sha256": "1a4403f83ad64cd08484f2dc661e05d9504db7b75ba118b64d56b4122c8a199f",
+      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.8/GuGuChat-v0.4.8-arm64-v8a.apk"
     },
     "x86_64": {
-      "apk_name": "GuGuChat-v0.4.7-x86_64.apk",
+      "apk_name": "GuGuChat-v0.4.8-x86_64.apk",
       "apk_size": 29226660,
-      "apk_sha256": "c295a8171252aabdcd00733ecb3272b79a71eca027bc47032bac6d6dc2f57864",
-      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.7/GuGuChat-v0.4.7-x86_64.apk"
+      "apk_sha256": "16593c4b878ef587536e705e9114a49c71ba2e1d2734e5ff379c9aff5a657603",
+      "apk_url": "https://github.com/Espboxx/gugachat/releases/download/v0.4.8/GuGuChat-v0.4.8-x86_64.apk"
     }
   },
   "cn_apk_urls": [],
@@ -31,5 +31,5 @@
     "https://gh-proxy.org/",
     "https://ghfast.top/"
   ],
-  "body": "## GuGuChat v0.4.7\n\n### 下载包选择说明\n- **`GuGuChat-v0.4.7-arm64-v8a.apk`（26,529,536 字节 / 约 25.3 MB，手机/平板真机推荐）**：适用于绝大多数安卓真机，内置自动更新按设备 ABI 自动匹配。\n- **`GuGuChat-v0.4.7-x86_64.apk`（29,226,660 字节 / 约 27.9 MB，电脑模拟器推荐）**：适用于 MuMu / 雷电 / AVD x86_64 等电脑安卓模拟器及 x86 平板。\n\n### 本次更新内容\n\n#### 1. 生图参数复用弹窗支持一步直选是否复用种子\n- **画同款 & 参数预设双入口支持**：当作品详情点击 **「画同款」** 或在创作面板 **套用参数预设** 时，只要源参数或原图带有 NovelAI 种子，自动弹出简洁的一步直选弹窗展示具体种子号，可直接选择 **「复用原种子」**（保留相似构图与画风）或 **「使用随机种子」**（清空种子生成全新画面）；不含种子的作品或非 NovelAI 模型直接复用，不打断操作。\n- **原图 PNG 元数据兜底提取**：若服务端 `novelai` 字段未返回种子（或单次生成多张图片需要区分各张独立种子），客户端自动优先命中本地文件与图片磁盘缓存，解析标准 PNG `tEXt` / `zTXt` / `iTXt` 块中的 NovelAI `Comment` 元数据提取真实种子。\n- **详情与预设种子徽标**：作品详情参数区新增 `种子 #<seed>` 徽标（点击一键复制种子号），参数预设列表同步展示 `#<seed>` 标签，方便快速识别与核对。\n- **直连生图参数完整保留**：同步修复自定义 API 直连生成与重绘时 `novelai` 参数元数据落盘，确保直连模式下的画同款与种子复用体验一致。"
+  "body": "## GuGuChat v0.4.8\n\n### 下载包选择说明\n- **`GuGuChat-v0.4.8-arm64-v8a.apk`（26,529,536 字节 / 约 25.3 MB，手机/平板真机推荐）**：适用于绝大多数安卓真机，内置自动更新按设备 ABI 自动匹配。\n- **`GuGuChat-v0.4.8-x86_64.apk`（29,226,660 字节 / 约 27.9 MB，电脑模拟器推荐）**：适用于 MuMu / 雷电 / AVD x86_64 等电脑安卓模拟器及 x86 平板。\n\n### 本次更新内容\n\n#### 1. 记忆系统隔离升级，彻底解决新开对话串记忆\n- **新对话默认干净隔离**：新建普通对话默认关闭跨会话个人记忆（可在「我的 → 记忆预算与语义检索」或单会话参数/记忆库中按需开启），新建文游与小说会话始终默认与个人日常记忆隔离；普通对话不再误自动挂载 RP 默认自设与全局世界书。\n- **读/写开关解耦与防污染提炼**：将「跨会话个人记忆（读取）」与「后台自动提炼记忆（写入，默认关闭）」拆分为独立开关；收紧后台提炼规则，严禁提炼角色扮演/小说设定、粘贴文档内容、临时任务指令或模型自述，并禁止模型自动置顶。\n- **精准置顶与防串戏召回门控**：仅用户手动置顶（📌）的记忆条目进入系统提示词常驻区，其余条目均按话题相关度按需召回；提高跨会话召回门槛（屏蔽短寒暄与弱相关误触发），并柔化提示词防止无关新话题强行串戏。\n- **常驻记忆召回完全透明**：常驻跨会话记忆同步透出到「召回」透视面板，支持一键单轮静音、取消置顶或停用。\n- **消除切换/新建会话状态残留**：统一会话激活与切换的原子重置逻辑，杜绝新开或切换会话瞬间残留上一会话的消息、编年史、账本、水位线或误投递首条消息。\n- **记忆库批量管理与就地编辑**：清晰区分「跨会话（全局）」与「账本/编年史（仅限当前对话）」，修复编辑条目丢失置顶/启用状态的问题，新增「批量管理 → 全部停用 / 清空全部（同步清理向量缓存）」。"
 }
