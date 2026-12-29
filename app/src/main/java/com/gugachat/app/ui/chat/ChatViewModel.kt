@@ -185,6 +185,8 @@ data class ChatUiState(
     val defaultMaxOutputTokens: Int? = null,
     val defaultMinOutputChat: Int? = null,
     val defaultAutoContinueShort: Boolean = false,
+    val defaultCrossSessionMemory: Boolean = false,
+    val defaultAutoMemoryExtract: Boolean = false,
     val waterline: ContextWaterlineSummary = ContextWaterlineSummary(),
     val mutedRecallKeys: Set<String> = emptySet(),
     val vectorIndexProgress: VectorIndexProgress = VectorIndexProgress(),
@@ -207,6 +209,8 @@ data class ChatUiState(
             maxHistoryMessages = defaultMaxHistoryMessages,
             minOutputChars = defaultMinOutputChat,
             autoContinueShortReply = defaultAutoContinueShort,
+            enableAutoMemory = defaultCrossSessionMemory,
+            enableAutoMemoryExtract = defaultCrossSessionMemory && defaultAutoMemoryExtract,
         )
 
     internal fun withDerivedBindings(): ChatUiState {
@@ -251,6 +255,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     private val _activeConvId = MutableStateFlow<String?>(null)
     private val _ui = MutableStateFlow(
         ChatUiState(
+            defaultCrossSessionMemory = container.settingsState.value.defaultCrossSessionMemory,
+            defaultAutoMemoryExtract = container.settingsState.value.defaultAutoMemoryExtract,
             activeRetrievalMode = container.settingsState.value.retrievalSettings.mode,
             vectorIndexProgress = container.retrievalCoordinator.indexProgress.value,
             studioArtModel = StudioArtModelUiState(
@@ -322,6 +328,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         override val oneShotRunner: ChatOneShotAiRunner get() = this@ChatViewModel.oneShotRunner
 
         override fun strings(): AppStrings = this@ChatViewModel.strings()
+        override fun activateConversation(convId: String, initialConv: ChatConversation?) =
+            this@ChatViewModel.activateConversation(convId, initialConv)
         override fun updateDraftText(text: String) = this@ChatViewModel.updateDraftText(text)
         override fun setDraftNovelKind(kind: NovelInputKind) = this@ChatViewModel.setDraftNovelKind(kind)
         override fun sendMessage(overrideText: String?) = this@ChatViewModel.sendMessage(overrideText)
@@ -380,7 +388,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 val rawActive = when {
                     matched != null -> matched
                     curId == null -> domainList.firstOrNull()
-                    else -> _ui.value.activeConversation ?: domainList.firstOrNull()
+                    else -> _ui.value.activeConversation?.takeIf { it.id == curId }
                 }
                 val active = rawActive?.let { conv ->
                     enrichConversationWithBoundCardMedia(conv, conv.characterCardId?.let { cardMap[it] })
@@ -429,8 +437,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             _activeConvId.flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else assetDao.observeMountedWorldbookRefs(id)
-            }.collect { refs ->
+                if (id == null) {
+                    flowOf(null to emptyList())
+                } else {
+                    assetDao.observeMountedWorldbookRefs(id).map { id to it }
+                }
+            }.collect { (convId, refs) ->
+                if (convId != _activeConvId.value) return@collect
                 _ui.update { it.copy(mountedWorldbookRefs = refs) }
                 recomputeWaterline()
             }
@@ -470,15 +483,16 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         }
 
         viewModelScope.launch {
-            chatStreamManager.lastWaterlineByConv
-                .map { byConv ->
-                    val viewedId = _activeConvId.value ?: _ui.value.activeConversation?.id
-                    viewedId?.let { it to byConv[it] }
-                }
+            combine(
+                chatStreamManager.lastWaterlineByConv,
+                _activeConvId,
+            ) { byConv, curId ->
+                curId?.let { it to byConv[it] }
+            }
                 .distinctUntilChanged()
                 .collect { pair ->
                     val built = pair?.second
-                    val currentViewedId = _activeConvId.value ?: _ui.value.activeConversation?.id
+                    val currentViewedId = _activeConvId.value
                     if (pair != null && pair.first == currentViewedId && built != null) {
                         _ui.update { cur ->
                             if (cur.waterline == built.summary) cur else cur.copy(waterline = built.summary)
@@ -514,6 +528,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     }
                 }
             }.collect { (convId, dbMsgs, livePair) ->
+                if (convId != _activeConvId.value) return@collect
                 val (live, bridge) = livePair
                 val activeLive = live ?: bridge
                 val merged = if (convId != null && activeLive != null && activeLive.conversationId == convId) {
@@ -555,8 +570,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             _activeConvId.flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else chatDao.observeNovelChapters(id)
-            }.collect { rows ->
+                if (id == null) flowOf(null to emptyList()) else chatDao.observeNovelChapters(id).map { id to it }
+            }.collect { (convId, rows) ->
+                if (convId != _activeConvId.value) return@collect
                 _ui.update { it.copy(novelChapters = rows.map { r -> r.toDomain() }) }
                 recomputeWaterline()
             }
@@ -564,8 +580,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             _activeConvId.flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else chatDao.observeNovelLore(id)
-            }.collect { rows ->
+                if (id == null) flowOf(null to emptyList()) else chatDao.observeNovelLore(id).map { id to it }
+            }.collect { (convId, rows) ->
+                if (convId != _activeConvId.value) return@collect
                 _ui.update { it.copy(novelLore = rows.map { r -> r.toDomain() }) }
                 recomputeWaterline()
             }
@@ -573,8 +590,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             _activeConvId.flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else chatDao.observeMemoryLedger(id)
-            }.collect { rows ->
+                if (id == null) flowOf(null to emptyList()) else chatDao.observeMemoryLedger(id).map { id to it }
+            }.collect { (convId, rows) ->
+                if (convId != _activeConvId.value) return@collect
                 _ui.update { it.copy(memoryLedger = rows.map { r -> r.toDomain() }) }
                 recomputeWaterline()
             }
@@ -582,8 +600,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             _activeConvId.flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else chatDao.observeMemoryEpisodes(id)
-            }.collect { rows ->
+                if (id == null) flowOf(null to emptyList()) else chatDao.observeMemoryEpisodes(id).map { id to it }
+            }.collect { (convId, rows) ->
+                if (convId != _activeConvId.value) return@collect
                 _ui.update { it.copy(memoryEpisodes = rows.map { r -> r.toDomain() }) }
                 recomputeWaterline()
             }
@@ -591,8 +610,9 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
         viewModelScope.launch {
             _activeConvId.flatMapLatest { id ->
-                if (id == null) flowOf(emptyList()) else chatDao.observeRpSaveSlots(id)
-            }.collect { rows ->
+                if (id == null) flowOf(null to emptyList()) else chatDao.observeRpSaveSlots(id).map { id to it }
+            }.collect { (convId, rows) ->
+                if (convId != _activeConvId.value) return@collect
                 _ui.update { it.copy(rpSaveSlots = rows.map { r -> r.toDomain() }) }
             }
         }
@@ -620,6 +640,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                         defaultMaxOutputTokens = s.defaultMaxOutputTokens,
                         defaultMinOutputChat = s.defaultMinOutputChat,
                         defaultAutoContinueShort = s.defaultAutoContinueShort,
+                        defaultCrossSessionMemory = s.defaultCrossSessionMemory,
+                        defaultAutoMemoryExtract = s.defaultAutoMemoryExtract,
                         activeRetrievalMode = s.retrievalSettings.mode,
                         studioArtModel = it.studioArtModel.copy(
                             selectedKeyId = s.studioArtKeyId,
@@ -829,19 +851,35 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     // ==================== Core Conversation & Messaging ====================
 
     fun selectConversation(convId: String) {
+        activateConversation(convId = convId, initialConv = null)
+    }
+
+    internal fun activateConversation(convId: String, initialConv: ChatConversation? = null) {
         val changed = _activeConvId.value != convId
         if (changed) {
+            waterlineJob?.cancel()
             isBranchPrefilledDraft = false
+            cachedV4AssetsKey = null
+            cachedV4Assets = null
         }
         _activeConvId.value = convId
-        val rawConv = _ui.value.conversations.firstOrNull { it.id == convId }
+        val rawConv = initialConv ?: _ui.value.conversations.firstOrNull { it.id == convId }
         val conv = rawConv?.let { c ->
             enrichConversationWithBoundCardMedia(c, _ui.value.characterCards.firstOrNull { it.id == c.characterCardId })
         }
         val activeSession = chatStreamManager.activeSessions.value[convId]
         _ui.update {
             it.copy(
-                activeConversation = conv ?: it.activeConversation,
+                activeConversation = conv ?: if (changed) null else it.activeConversation,
+                messages = if (changed) emptyList() else it.messages,
+                novelChapters = if (changed) emptyList() else it.novelChapters,
+                novelLore = if (changed) emptyList() else it.novelLore,
+                memoryLedger = if (changed) emptyList() else it.memoryLedger,
+                memoryEpisodes = if (changed) emptyList() else it.memoryEpisodes,
+                rpSaveSlots = if (changed) emptyList() else it.rpSaveSlots,
+                mountedWorldbookRefs = if (changed) emptyList() else it.mountedWorldbookRefs,
+                attachmentsById = if (changed) emptyMap() else it.attachmentsById,
+                waterline = if (changed) ContextWaterlineSummary() else it.waterline,
                 isStreaming = activeSession?.isStreaming == true,
                 streamingStatusHint = activeSession?.statusHint,
                 draftText = if (changed) "" else it.draftText,
@@ -872,6 +910,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             } else if (!conv.model.isNullOrBlank()) {
                 _ui.update { it.copy(selectedModelId = conv.model) }
             }
+            recomputeWaterline()
         }
     }
 
@@ -881,22 +920,20 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun createNewChatSession(title: String = "新对话") {
         viewModelScope.launch {
             val now = System.currentTimeMillis()
-            val defaultPersonaId = assetDao.getDefaultPersona()?.id
+            // Do not auto-bind RP default Persona to standard chats so roleplay identities never bleed across chats.
             val conv = ChatConversation(
                 id = UUID.randomUUID().toString(),
                 title = title,
                 mode = ConversationMode.chat,
                 groupId = _ui.value.selectedGroupId,
                 model = _ui.value.selectedModelId,
-                params = defaultChatParams(),
-                personaId = defaultPersonaId,
+                params = defaultChatParams(ConversationMode.chat),
+                personaId = null,
                 createdAt = now,
                 updatedAt = now,
             )
             chatDao.upsertConversation(conv.toEntity())
-            isBranchPrefilledDraft = false
-            _ui.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-            _activeConvId.value = conv.id
+            activateConversation(conv.id, initialConv = conv)
         }
     }
 
@@ -936,11 +973,41 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 }
             }
             chatDao.deleteConversationCascade(convId)
+            chatStreamManager.clearConversationCaches(convId)
             if (fileAttIds.isNotEmpty()) {
                 attachmentDelegate.cleanupOrphanFileVectors(fileAttIds, excludingConversationId = convId)
             }
             if (_activeConvId.value == convId) {
-                _activeConvId.value = _ui.value.conversations.firstOrNull { it.id != convId }?.id
+                val nextConv = _ui.value.conversations.firstOrNull { it.id != convId }
+                if (nextConv != null) {
+                    activateConversation(nextConv.id, initialConv = nextConv)
+                } else {
+                    waterlineJob?.cancel()
+                    cachedV4AssetsKey = null
+                    cachedV4Assets = null
+                    _activeConvId.value = null
+                    _ui.update {
+                        it.copy(
+                            activeConversation = null,
+                            messages = emptyList(),
+                            novelChapters = emptyList(),
+                            novelLore = emptyList(),
+                            memoryLedger = emptyList(),
+                            memoryEpisodes = emptyList(),
+                            rpSaveSlots = emptyList(),
+                            mountedWorldbookRefs = emptyList(),
+                            attachmentsById = emptyMap(),
+                            waterline = ContextWaterlineSummary(),
+                            mutedRecallKeys = emptySet(),
+                            draftText = "",
+                            draftAttachments = emptyList(),
+                            draftDiceRoll = null,
+                            threePathDrafts = emptyList(),
+                            outlineChatReply = "",
+                            polishResult = "",
+                        ).withDerivedBindings()
+                    }
+                }
             }
         }
     }
@@ -1062,10 +1129,22 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
 
     fun toggleActiveMemory() {
         val conv = _ui.value.activeConversation
-        val params = conv?.params ?: defaultChatParams()
+        val params = conv?.params ?: defaultChatParams(ConversationMode.chat)
+        val nextEnabled = !params.enableAutoMemory
         updateConversationParams(
             systemPrompt = conv?.systemPrompt.orEmpty(),
-            params = params.copy(enableAutoMemory = !params.enableAutoMemory),
+            params = params.copy(
+                enableAutoMemory = nextEnabled,
+                enableAutoMemoryExtract = if (nextEnabled) params.enableAutoMemoryExtract else false,
+            ),
+        )
+        val isZh = container.settingsState.value.language == AppLanguage.ZH
+        container.toastController.show(
+            if (nextEnabled) {
+                if (isZh) "已为本对话开启跨会话记忆" else "Cross-session memory enabled for this chat"
+            } else {
+                if (isZh) "已关闭跨会话记忆，本对话保持独立" else "Cross-session memory disabled (isolated chat)"
+            },
         )
     }
 
@@ -1554,22 +1633,29 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     forkedConv,
                     _ui.value.characterCards.firstOrNull { it.id == forkedConv.characterCardId },
                 )
+                waterlineJob?.cancel()
+                cachedV4AssetsKey = null
+                cachedV4Assets = null
                 isBranchPrefilledDraft = prefill != null
                 _activeConvId.value = forkedConv.id
                 _ui.update { st ->
                     st.copy(
                         activeConversation = enrichedForked,
+                        messages = emptyList(),
+                        novelChapters = emptyList(),
+                        novelLore = emptyList(),
+                        memoryLedger = emptyList(),
+                        memoryEpisodes = emptyList(),
+                        rpSaveSlots = emptyList(),
+                        mountedWorldbookRefs = emptyList(),
+                        waterline = ContextWaterlineSummary(),
                         isStreaming = false,
                         streamingStatusHint = null,
                         draftText = prefill?.content ?: "",
                         draftRpKind = prefill?.rpInputKind ?: st.draftRpKind,
                         draftNovelKind = prefill?.inputKind ?: st.draftNovelKind,
                         draftAttachments = if (prefill != null) prefillAttachments else emptyList(),
-                        attachmentsById = if (prefillAttachments.isNotEmpty()) {
-                            st.attachmentsById + prefillAttachments.associateBy { it.id }
-                        } else {
-                            st.attachmentsById
-                        },
+                        attachmentsById = prefillAttachments.associateBy { it.id },
                         draftDiceRoll = null,
                         threePathDrafts = emptyList(),
                         outlineChatReply = "",
@@ -1656,6 +1742,7 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         val groupId = conv.groupId ?: _ui.value.selectedGroupId ?: return
         val modelId = conv.model ?: _ui.value.selectedModelId ?: return
         val modelMeta = _ui.value.models.firstOrNull { it.id == modelId }
+        val isCurrentViewed = conv.id == (_activeConvId.value ?: _ui.value.activeConversation?.id)
         chatStreamManager.startStream(
             StreamLaunchRequest(
                 conversation = conv,
@@ -1664,8 +1751,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                 existingMessageForVariant = existingMessageForVariant,
                 continuePrefixText = continuePrefixText,
                 overrideMessages = overrideMessages,
-                draftText = _ui.value.draftText,
-                mutedRecallKeys = _ui.value.mutedRecallKeys,
+                draftText = if (isCurrentViewed) _ui.value.draftText else "",
+                mutedRecallKeys = if (isCurrentViewed) _ui.value.mutedRecallKeys else emptySet(),
                 modelMetaOverride = modelMeta,
             ),
         )
@@ -1677,9 +1764,14 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     fun addUserMemory(category: MemoryCategory, content: String, pinned: Boolean = false) =
         assetsAndMemoryDelegate.addUserMemory(category, content, pinned)
 
+    fun updateUserMemory(id: String, category: MemoryCategory, content: String) =
+        assetsAndMemoryDelegate.updateUserMemory(id, category, content)
+
     fun toggleUserMemoryPin(id: String) = assetsAndMemoryDelegate.toggleUserMemoryPin(id)
     fun toggleUserMemoryEnabled(id: String) = assetsAndMemoryDelegate.toggleUserMemoryEnabled(id)
     fun deleteUserMemory(id: String) = assetsAndMemoryDelegate.deleteUserMemory(id)
+    fun disableAllUserMemories() = assetsAndMemoryDelegate.disableAllUserMemories()
+    fun clearAllUserMemories() = assetsAndMemoryDelegate.clearAllUserMemories()
     fun addLedgerItem(kind: String, title: String, content: String) =
         assetsAndMemoryDelegate.addLedgerItem(kind, title, content)
 
@@ -1957,6 +2049,11 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
         if (container.settingsState.value.language == AppLanguage.EN) EnStrings else ZhStrings
 
     private suspend fun ensureActiveConversation(): ChatConversation {
+        val activeId = _activeConvId.value
+        if (activeId != null) {
+            _ui.value.activeConversation?.takeIf { it.id == activeId }?.let { return it }
+            chatDao.getConversationById(activeId)?.toDomain()?.let { return it }
+        }
         _ui.value.activeConversation?.let { return it }
         val now = System.currentTimeMillis()
         val conv = ChatConversation(
@@ -1965,12 +2062,13 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
             mode = ConversationMode.chat,
             groupId = _ui.value.selectedGroupId,
             model = _ui.value.selectedModelId,
-            params = defaultChatParams(),
+            params = defaultChatParams(ConversationMode.chat),
+            personaId = null,
             createdAt = now,
             updatedAt = now,
         )
         chatDao.upsertConversation(conv.toEntity())
-        _activeConvId.value = conv.id
+        activateConversation(conv.id, initialConv = conv)
         return conv
     }
 
@@ -1980,7 +2078,8 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
     ): V4AssetsCacheKey {
         val convRefs = st.mountedWorldbookRefs.filter { it.conversationId == conv.id }
         val mountedIds = convRefs.asSequence().filter { it.enabled }.mapTo(HashSet()) { it.worldbookId }
-        val relevantBooks = st.worldbooks.filter { it.globalEnabled || it.id in mountedIds }
+        val includeGlobalWorldbooks = conv.mode != ConversationMode.chat || !conv.characterCardId.isNullOrBlank()
+        val relevantBooks = st.worldbooks.filter { (includeGlobalWorldbooks && it.globalEnabled) || it.id in mountedIds }
         val cardUpdated = conv.characterCardId?.let { id -> st.characterCards.firstOrNull { it.id == id }?.updatedAt }
         val personaUpdated = conv.personaId?.let { id -> st.personas.firstOrNull { it.id == id }?.updatedAt }
         val presetUpdated = conv.presetId?.let { id -> st.promptPresets.firstOrNull { it.id == id }?.updatedAt }
@@ -2034,16 +2133,21 @@ class ChatViewModel(private val container: AppContainer) : ViewModel() {
                     cachedV4Assets = loaded
                 }
             }
+            val scopedMessages = st.messages.filter { it.conversationId == conv.id }
+            val scopedChapters = st.novelChapters.filter { it.conversationId == conv.id }
+            val scopedLore = st.novelLore.filter { it.conversationId == conv.id }
+            val scopedLedger = st.memoryLedger.filter { it.conversationId == conv.id }
+            val scopedEpisodes = st.memoryEpisodes.filter { it.conversationId == conv.id }
             val input = ContextBuildInput(
                 conversation = conv,
-                messages = st.messages,
-                memories = st.userMemories,
+                messages = scopedMessages,
+                memories = if (conv.params.enableAutoMemory) st.userMemories else emptyList(),
                 memoryBudget = budget,
                 modelContextWindow = modelWin,
-                novelChapters = st.novelChapters,
-                novelLore = st.novelLore,
-                memoryLedger = st.memoryLedger,
-                memoryEpisodes = st.memoryEpisodes,
+                novelChapters = scopedChapters,
+                novelLore = scopedLore,
+                memoryLedger = scopedLedger,
+                memoryEpisodes = scopedEpisodes,
                 draftText = st.draftText,
                 draftImageCount = st.draftAttachments.count { it.isImage },
                 draftAttachments = st.draftAttachments,

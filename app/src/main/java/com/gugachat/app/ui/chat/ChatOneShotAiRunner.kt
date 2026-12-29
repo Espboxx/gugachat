@@ -30,6 +30,7 @@ internal interface ChatViewModelHost {
     val oneShotRunner: ChatOneShotAiRunner
 
     fun strings(): AppStrings
+    fun activateConversation(convId: String, initialConv: ChatConversation? = null)
     fun updateDraftText(text: String)
     fun setDraftNovelKind(kind: com.gugachat.app.domain.chat.NovelInputKind)
     fun sendMessage(overrideText: String? = null)

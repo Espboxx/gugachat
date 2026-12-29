@@ -764,7 +764,11 @@ object UuSaveCodec {
             id = convId,
             title = convTitle,
             mode = ConversationMode.rp,
-            params = ChatParams(activeWindowStartSeq = stage0WindowStartSeq),
+            params = ChatParams(
+                activeWindowStartSeq = stage0WindowStartSeq,
+                enableAutoMemory = false,
+                enableAutoMemoryExtract = false,
+            ),
             rp = rpConfig,
             createdAt = createdAt,
             updatedAt = updatedAt,

@@ -98,6 +98,8 @@ private data class ProfileSettingsSlice(
     val uiScale: UiScalePreset,
     val language: AppLanguage,
     val memoryBudget: String,
+    val defaultCrossSessionMemory: Boolean,
+    val defaultAutoMemoryExtract: Boolean,
     val sseAutoRetryCount: Int,
     val updateChannel: UpdateChannel,
     val retrievalSettings: RetrievalSettings,
@@ -169,6 +171,8 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
                         uiScale = st.uiScale,
                         language = st.language,
                         memoryBudget = st.memoryBudget,
+                        defaultCrossSessionMemory = st.defaultCrossSessionMemory,
+                        defaultAutoMemoryExtract = st.defaultAutoMemoryExtract,
                         sseAutoRetryCount = st.sseAutoRetryCount,
                         updateChannel = st.updateChannel,
                         retrievalSettings = st.retrievalSettings,
@@ -188,6 +192,8 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
                                 uiScale = slice.uiScale,
                                 language = slice.language,
                                 memoryBudget = slice.memoryBudget,
+                                defaultCrossSessionMemory = slice.defaultCrossSessionMemory,
+                                defaultAutoMemoryExtract = slice.defaultAutoMemoryExtract,
                                 sseAutoRetryCount = slice.sseAutoRetryCount,
                                 updateChannel = slice.updateChannel,
                                 retrievalSettings = slice.retrievalSettings,
@@ -358,6 +364,21 @@ class ProfileViewModel(private val container: AppContainer) : ViewModel() {
     fun setMemoryBudget(budget: String) {
         val normalized = SettingsStore.normalizeMemoryBudget(budget)
         viewModelScope.launch { container.settingsStore.setMemoryBudget(normalized) }
+    }
+
+    fun setDefaultCrossSessionMemory(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsStore.setDefaultMemoryPrefs(
+                crossSessionMemory = enabled,
+                autoExtract = if (!enabled) false else null,
+            )
+        }
+    }
+
+    fun setDefaultAutoMemoryExtract(enabled: Boolean) {
+        viewModelScope.launch {
+            container.settingsStore.setDefaultMemoryPrefs(autoExtract = enabled)
+        }
     }
 
     fun setSseAutoRetryCount(count: Int) {

@@ -600,6 +600,15 @@ class RetrievalCoordinator internal constructor(
         }
     }
 
+    suspend fun deleteAllUserMemoryVectors() {
+        try {
+            vectorMemoryIndex.deleteGlobalScope()
+        } catch (ce: CancellationException) {
+            throw ce
+        } catch (_: Throwable) {
+        }
+    }
+
     companion object {
         const val MODE_LEXICAL = "lexical"
         const val MODE_LOCAL_VECTOR = "local_vector"

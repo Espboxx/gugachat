@@ -80,6 +80,7 @@ import com.gugachat.app.data.api.AppJson
 import com.gugachat.app.data.local.PromptPresetEntity
 import com.gugachat.app.domain.chat.ChatParams
 import com.gugachat.app.domain.chat.ContextWaterlineSummary
+import com.gugachat.app.domain.chat.ConversationMode
 import com.gugachat.app.domain.chat.FileContextBudgeter
 import com.gugachat.app.domain.chat.PromptPresetBlock
 import kotlinx.coroutines.delay
@@ -126,6 +127,7 @@ fun ChatParamsScreen(
     boundPromptPreset: PromptPresetEntity? = null,
     onOpenPresetBlocks: () -> Unit = {},
     minOutputSlot: (@Composable () -> Unit)? = null,
+    mode: ConversationMode = ConversationMode.chat,
 ) {
     val strings = LocalAppStrings.current
     val theme = LocalAppTheme.current
@@ -173,6 +175,7 @@ fun ChatParamsScreen(
     var enablePromptCaching by remember { mutableStateOf(params.enablePromptCaching) }
     var enableReasoning by remember { mutableStateOf(params.enableReasoning) }
     var enableAutoMemory by remember { mutableStateOf(params.enableAutoMemory) }
+    var enableAutoMemoryExtract by remember { mutableStateOf(params.enableAutoMemoryExtract) }
     var enableAutoConsolidate by remember { mutableStateOf(params.enableAutoConsolidate) }
 
     var minPVal by remember { mutableStateOf(params.minP?.coerceIn(0.0, 1.0)) }
@@ -223,6 +226,7 @@ fun ChatParamsScreen(
             maxImageTurns = maxImageTurns.coerceIn(0, 10),
             enableReasoning = enableReasoning,
             enableAutoMemory = enableAutoMemory,
+            enableAutoMemoryExtract = if (enableAutoMemory && mode == ConversationMode.chat) enableAutoMemoryExtract else false,
             enableAutoConsolidate = enableAutoConsolidate,
             contextWindowOverride = resolvedWindow,
             maxHistoryMessages = resolvedHistory,
@@ -294,6 +298,8 @@ fun ChatParamsScreen(
         val defaults = ChatParams(
             maxFileTurns = latestParams.maxFileTurns,
             activeWindowStartSeq = latestParams.activeWindowStartSeq,
+            enableAutoMemory = false,
+            enableAutoMemoryExtract = false,
         )
         temp = defaults.temperature.toFloat()
         topP = defaults.topP.toFloat()
@@ -311,6 +317,7 @@ fun ChatParamsScreen(
         enablePromptCaching = defaults.enablePromptCaching
         enableReasoning = defaults.enableReasoning
         enableAutoMemory = defaults.enableAutoMemory
+        enableAutoMemoryExtract = defaults.enableAutoMemoryExtract
         enableAutoConsolidate = defaults.enableAutoConsolidate
         minPVal = defaults.minP
         freqPenaltyVal = defaults.frequencyPenalty
@@ -1048,18 +1055,36 @@ fun ChatParamsScreen(
                             )
                             SheetHairlineDivider(Modifier.padding(horizontal = 14.dp))
                             GuSwitchRow(
-                                label = if (isZh) "自动长期记忆" else strings.chat.sessionMemoryToggle,
+                                label = strings.chat.sessionMemoryToggle,
                                 subtitle = strings.chat.sessionMemoryHint,
                                 checked = enableAutoMemory,
                                 onCheckedChange = {
                                     enableAutoMemory = it
+                                    if (!it) enableAutoMemoryExtract = false
                                     flushIfDirty()
                                 },
                                 modifier = Modifier.padding(horizontal = 14.dp),
                             )
+                            if (mode == ConversationMode.chat && enableAutoMemory) {
+                                SheetHairlineDivider(Modifier.padding(horizontal = 14.dp))
+                                GuSwitchRow(
+                                    label = if (isZh) "后台自动提炼记忆" else "Auto-Extract Memories",
+                                    subtitle = if (isZh) {
+                                        "默认关闭。开启后每 3 轮仅提炼稳定个人偏好，不记录剧情或临时任务"
+                                    } else {
+                                        "Off by default. Extracts only stable personal preferences every 3 turns"
+                                    },
+                                    checked = enableAutoMemoryExtract,
+                                    onCheckedChange = {
+                                        enableAutoMemoryExtract = it
+                                        flushIfDirty()
+                                    },
+                                    modifier = Modifier.padding(horizontal = 14.dp),
+                                )
+                            }
                             SheetHairlineDivider(Modifier.padding(horizontal = 14.dp))
                             GuSwitchRow(
-                                label = if (isZh) "后台自动归档" else strings.chat.bgConsolidateToggle,
+                                label = strings.chat.bgConsolidateToggle,
                                 subtitle = strings.chat.bgConsolidateHint,
                                 checked = enableAutoConsolidate,
                                 onCheckedChange = {

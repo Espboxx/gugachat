@@ -183,6 +183,10 @@ fun ProfileScreen(
             },
             memoryBudget = state.settings.memoryBudget,
             onSetMemoryBudget = viewModel::setMemoryBudget,
+            defaultCrossSessionMemory = state.settings.defaultCrossSessionMemory,
+            onSetDefaultCrossSessionMemory = viewModel::setDefaultCrossSessionMemory,
+            defaultAutoMemoryExtract = state.settings.defaultAutoMemoryExtract,
+            onSetDefaultAutoMemoryExtract = viewModel::setDefaultAutoMemoryExtract,
             sseAutoRetryCount = state.settings.sseAutoRetryCount,
             onSetSseAutoRetryCount = viewModel::setSseAutoRetryCount,
         )

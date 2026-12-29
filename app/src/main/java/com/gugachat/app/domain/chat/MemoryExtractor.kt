@@ -32,16 +32,25 @@ object MemoryExtractor {
         val turnsBlock = recentMessages
             .filter { it.deletedAt == null && it.role != "system" && it.content.isNotBlank() }
             .takeLast(6)
-            .joinToString("\n\n") { m -> "${m.role.uppercase()}: ${m.content.take(900)}" }
+            .joinToString("\n\n") { m ->
+                val cap = if (m.role == "user") 900 else 360
+                val speaker = if (m.role == "user") "USER" else "ASSISTANT (仅供参考上下文，禁止从此提炼记忆)"
+                "$speaker: ${m.content.take(cap)}"
+            }
 
         val sys = """
-            你是跨会话长期记忆提取器。请从最近对话中提取值得长期记住的【用户个人特征、偏好、正在进行的项目、行为规范】。
-            规则：
-            1. 只提取明确的长期事实，不要提取一次性寒暄或模型自述。
-            2. 避免与“已有记忆”重复。
-            3. 每条简明扼要（15-60字），只返回合法 JSON 数组：
+            你是极其克制的跨会话长期记忆提取器。只能从 USER 本人的真实发言中，提取跨对话长期有效的【用户个人特征、长期偏好、常用技术栈或固定回答习惯】。
+            严格规则：
+            1. 宁缺毋滥：只提取用户在现实中明确陈述的长期稳定事实。不确定是否跨对话适用时，一律不要提取。
+            2. 严禁提取以下内容（会导致新对话串戏）：
+               - 角色扮演、剧本、小说、人设卡中的虚构角色名、设定、剧情或世界观；
+               - 用户粘贴/上传的文档、文章、代码或资料中的他人信息与临时上下文；
+               - 仅针对当前单次任务的临时要求、临时口吻/扮演指令或一次性问答主题；
+               - AI 助手自身的回复内容或推测。
+            3. 避免与“已有记忆”重复。
+            4. 每条简明扼要（15-60字），只返回合法 JSON 数组，且 pinned 必须为 false：
                [{"category":"preference|profile|project|rule|other","content":"...","aliases":["别名"],"pinned":false}]
-            4. 若无新增值得记录的长期信息，返回 []。
+            5. 若无明确新增的长期个人信息，直接返回 []。
         """.trimIndent()
         val usr = "已有记忆：\n$existingBlock\n\n最近对话：\n$turnsBlock"
         return listOf(
@@ -59,15 +68,16 @@ object MemoryExtractor {
         }
         val now = System.currentTimeMillis()
         return dtos.mapNotNull { dto ->
-            val text = dto.content.trim()
+            val text = dto.content.trim().take(200)
             if (text.length < 4) return@mapNotNull null
             val cat = parseCategory(dto.category)
             UserMemory(
                 id = UUID.randomUUID().toString(),
                 category = cat,
                 content = text,
-                aliases = dto.aliases.map { it.trim() }.filter { it.isNotEmpty() }.distinct(),
-                pinned = dto.pinned,
+                aliases = dto.aliases.map { it.trim() }.filter { it.length >= 2 }.distinct().take(6),
+                // Never allow LLM extraction to auto-pin into unconditional Zone 0 Core Memory
+                pinned = false,
                 enabled = true,
                 createdAt = now,
                 updatedAt = now,

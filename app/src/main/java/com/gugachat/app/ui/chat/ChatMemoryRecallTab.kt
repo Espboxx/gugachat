@@ -138,7 +138,7 @@ internal fun ColumnScope.ChatMemoryRecallInspectorTab(
             val src = if (sep > 0) key.substring(0, sep) else ""
             val id = if (sep > 0) key.substring(sep + 1) else key
             when (src) {
-                "user_memory_archival" -> userMemories.firstOrNull { it.id == id }?.content?.take(18)
+                "user_memory_archival", "user_memory_core" -> userMemories.firstOrNull { it.id == id }?.content?.take(18)
                 "rp_ledger" -> ledgerItems.firstOrNull { it.id == id }?.title
                 "episode_archived" -> episodes.firstOrNull { it.id == id }?.title
                 "file_chunk" -> {
@@ -422,6 +422,7 @@ internal fun ColumnScope.ChatMemoryRecallInspectorTab(
                     val isMuted = recallKey in mutedRecallKeys
                     val supportsPinOrDisable = item.source in setOf(
                         "user_memory_archival",
+                        "user_memory_core",
                         "rp_ledger",
                         "novel_lore",
                     )
@@ -436,7 +437,7 @@ internal fun ColumnScope.ChatMemoryRecallInspectorTab(
                             item.contentPreview
                         } else {
                             when (item.source) {
-                                "user_memory_archival" -> userMemories.firstOrNull { it.id == item.id }?.content
+                                "user_memory_archival", "user_memory_core" -> userMemories.firstOrNull { it.id == item.id }?.content
                                 "rp_ledger" -> ledgerItems.firstOrNull { it.id == item.id }?.content
                                 "episode_archived" -> episodes.firstOrNull { it.id == item.id }?.summary
                                 else -> null
@@ -666,7 +667,8 @@ internal fun localizeRecallSource(source: String, strings: AppStrings): String {
         "rp_ledger" -> if (isZh) "文游账本" else "RP Ledger"
         "ledger", "recalled" -> strings.chat.recallSourceRecalled
         "episode_archived", "episode" -> strings.chat.recallSourceEpisode
-        "user_memory_archival", "user_memory" -> strings.chat.recallSourceUserMemory
+        "user_memory_core" -> if (isZh) "常驻跨会话记忆" else "Pinned Memory"
+        "user_memory_archival", "user_memory" -> if (isZh) "按需跨会话记忆" else "Recalled Memory"
         "novel_lore" -> strings.chat.recallSourceNovelLore
         "file_chunk" -> if (isZh) "文档片段" else "File Chunk"
         "pinned" -> strings.chat.recallSourcePinned

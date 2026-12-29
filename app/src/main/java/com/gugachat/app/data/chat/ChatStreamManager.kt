@@ -377,6 +377,11 @@ class ChatStreamManager internal constructor(
         _lastCommittedMessages.update { it - conversationId }
     }
 
+    fun clearConversationCaches(conversationId: String) {
+        _lastCommittedMessages.update { it - conversationId }
+        _lastWaterlineByConv.update { it - conversationId }
+    }
+
     suspend fun recoverOrphanStreams() {
         persistenceGateway.abortOrphanStreamingMessages()
     }
@@ -1315,11 +1320,17 @@ private class BackgroundTurnMaintenance(
         }
         val gid = conv.groupId ?: return
         val model = conv.model?.takeIf { it.isNotBlank() } ?: return
-        if (conv.mode == ConversationMode.chat && conv.params.enableAutoMemory) {
+        if (
+            conv.mode == ConversationMode.chat &&
+            conv.characterCardId.isNullOrBlank() &&
+            conv.params.enableAutoMemory &&
+            conv.params.enableAutoMemoryExtract &&
+            activeMemoryExtractions.add(convId)
+        ) {
             scope.launch(Dispatchers.IO) {
                 try {
                     val msgs = TimelineReconciler.activeMessages(chatDao.getMessagesForConversation(convId).map { it.toDomain() })
-                    if (msgs.size < 4 || msgs.size % 4 != 0) return@launch
+                    if (msgs.size < 6 || msgs.size % 6 != 0) return@launch
                     val existing = userMemoryDao.getAll().map { it.toDomain() }
                     val prompt = MemoryExtractor.buildMemoryExtractionMessages(existing, msgs)
                     val res = onlineChatApi.completeOnce(
@@ -1344,6 +1355,8 @@ private class BackgroundTurnMaintenance(
                 } catch (ce: CancellationException) {
                     throw ce
                 } catch (_: Throwable) {
+                } finally {
+                    activeMemoryExtractions.remove(convId)
                 }
             }
         }
@@ -1415,5 +1428,6 @@ private class BackgroundTurnMaintenance(
 
     companion object {
         private val activeConsolidations: MutableSet<String> = ConcurrentHashMap.newKeySet()
+        private val activeMemoryExtractions: MutableSet<String> = ConcurrentHashMap.newKeySet()
     }
 }

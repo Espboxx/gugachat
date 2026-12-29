@@ -58,8 +58,7 @@ internal class RpStudioDelegate(private val host: ChatViewModelHost) {
                     modelId = st.selectedModelId,
                 )
             }
-            host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-            host.activeConvIdFlow.value = convId
+            host.activateConversation(convId)
         }
     }
 
@@ -78,8 +77,7 @@ internal class RpStudioDelegate(private val host: ChatViewModelHost) {
                     modelId = st.selectedModelId,
                 )
             }
-            host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-            host.activeConvIdFlow.value = convId
+            host.activateConversation(convId)
         }
     }
 
@@ -681,8 +679,7 @@ internal class RpStudioDelegate(private val host: ChatViewModelHost) {
         val conv = host.uiFlow.value.activeConversation ?: return
         host.scope.launch {
             val forkedConv = host.container.conversationForkUseCase.branchFromRpSaveSlot(conv, slot)
-            host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-            host.activeConvIdFlow.value = forkedConv.id
+            host.activateConversation(forkedConv.id, initialConv = forkedConv)
             host.container.toastController.show(host.strings().rp.saveBranchedToast.fmt("name" to slot.name))
         }
     }

@@ -110,8 +110,7 @@ internal class NovelStudioDelegate(private val host: ChatViewModelHost) {
                 chatDao.upsertNovelChapter(ch1.toEntity())
                 if (lore.isNotEmpty()) chatDao.upsertNovelLoreList(lore.map { it.toEntity() })
             }
-            host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-            host.activeConvIdFlow.value = convId
+            host.activateConversation(convId, initialConv = conv)
             host.container.toastController.show(host.strings().novel.wizardCreated.fmt("title" to bookTitle))
         }
     }
@@ -231,8 +230,7 @@ internal class NovelStudioDelegate(private val host: ChatViewModelHost) {
                     chatDao.upsertMessage(openingMsg.toEntity())
                 }
             }
-            host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-            host.activeConvIdFlow.value = convId
+            host.activateConversation(convId, initialConv = conv)
             host.container.toastController.show(host.strings().novel.wizardCreated.fmt("title" to bookTitle))
             onCompleted()
         }

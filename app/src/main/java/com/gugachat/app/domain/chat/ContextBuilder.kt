@@ -48,6 +48,7 @@ data class CoreMemoryBlockResult(
     val blockText: String,
     val usedTokens: Int,
     val archivalMemories: List<UserMemory>,
+    val coreMemories: List<UserMemory> = emptyList(),
 )
 
 data class SystemPrefixResult(
@@ -59,6 +60,7 @@ data class SystemPrefixResult(
     val archivalUserMemories: List<UserMemory>,
     val overflowEpisodes: List<MemoryEpisode>,
     val baseSystemTokens: Int = 0,
+    val coreMemories: List<UserMemory> = emptyList(),
 )
 
 data class TailRecallBundle(
@@ -121,8 +123,9 @@ object ContextBuilder {
         memories: List<UserMemory>,
         budget: MemoryBudget,
         modelId: String? = null,
+        mutedCoreIds: Set<String> = emptySet(),
     ): CoreMemoryBlockResult =
-        ContextZonePrefixBuilder.buildCoreUserMemoryBlock(memories, budget, modelId)
+        ContextZonePrefixBuilder.buildCoreUserMemoryBlock(memories, budget, modelId, mutedCoreIds)
 
     fun sliceActiveWindow(
         conversation: ChatConversation,
@@ -149,6 +152,7 @@ object ContextBuilder {
         effectiveTipSeq: Int,
         effectiveLimitTokens: Int,
         modelId: String? = null,
+        mutedCoreMemoryIds: Set<String> = emptySet(),
     ): SystemPrefixResult = ContextZonePrefixBuilder.buildSystemPrefix(
         conversation = conversation,
         memories = memories,
@@ -159,6 +163,7 @@ object ContextBuilder {
         effectiveTipSeq = effectiveTipSeq,
         effectiveLimitTokens = effectiveLimitTokens,
         modelId = modelId,
+        mutedCoreMemoryIds = mutedCoreMemoryIds,
     )
 
     fun buildTailRecallBundle(

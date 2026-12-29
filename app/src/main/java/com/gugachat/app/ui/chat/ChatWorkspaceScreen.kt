@@ -189,7 +189,7 @@ fun ChatWorkspaceScreen(
     val rpConfig = activeConv?.rp
     val isFreeQuota = activeModel?.free_quota != null
     val enableReasoning = activeConv?.params?.enableReasoning ?: true
-    val enableAutoMemory = activeConv?.params?.enableAutoMemory ?: true
+    val enableAutoMemory = state.effectiveChatParams.enableAutoMemory
     val supportsVision = activeModel?.supports_vision ?: true
 
     LaunchedEffect(activeConv?.id, mode) {
@@ -251,11 +251,17 @@ fun ChatWorkspaceScreen(
             vectorIndexProgress = state.vectorIndexProgress,
             activeRetrievalMode = state.activeRetrievalMode,
             isRerankActive = isRerankActive,
+            crossSessionMemoryEnabled = enableAutoMemory,
+            conversationMode = mode,
+            onToggleConversationMemory = viewModel::toggleActiveMemory,
             onExtractMemories = viewModel::extractUserMemoriesNow,
             onAddMemory = viewModel::addUserMemory,
+            onUpdateMemory = viewModel::updateUserMemory,
             onToggleMemoryPin = viewModel::toggleUserMemoryPin,
             onToggleMemoryEnabled = viewModel::toggleUserMemoryEnabled,
             onDeleteMemory = viewModel::deleteUserMemory,
+            onDisableAllMemories = viewModel::disableAllUserMemories,
+            onClearAllMemories = viewModel::clearAllUserMemories,
             onAddLedger = viewModel::addLedgerItem,
             onToggleLedgerPin = viewModel::toggleLedgerPin,
             onDeleteLedger = viewModel::deleteLedgerItem,
@@ -1056,6 +1062,7 @@ fun ChatWorkspaceScreen(
                                 modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             )
                         },
+                        mode = mode,
                     )
                 }
             }

@@ -62,6 +62,7 @@ import com.gugachat.app.core.theme.GuBadgeVariant
 import com.gugachat.app.core.theme.GuButton
 import com.gugachat.app.core.theme.GuCard
 import com.gugachat.app.core.theme.GuCompactSearchBar
+import com.gugachat.app.core.theme.GuConfirmDialog
 import com.gugachat.app.core.theme.GuEmptyState
 import com.gugachat.app.core.theme.GuMetaText
 import com.gugachat.app.core.theme.GuModalBottomSheet
@@ -70,10 +71,12 @@ import com.gugachat.app.core.theme.GuPopupMenu
 import com.gugachat.app.core.theme.GuSectionHeader
 import com.gugachat.app.core.theme.GuSegmentedControl
 import com.gugachat.app.core.theme.GuSheetHeader
+import com.gugachat.app.core.theme.GuSwitchRow
 import com.gugachat.app.core.theme.GuTextField
 import com.gugachat.app.core.theme.LocalAppTheme
 import com.gugachat.app.core.util.FuzzyMatcher
 import com.gugachat.app.domain.chat.ContextWaterlineSummary
+import com.gugachat.app.domain.chat.ConversationMode
 import com.gugachat.app.domain.chat.MemoryCategory
 import com.gugachat.app.domain.chat.MemoryEpisode
 import com.gugachat.app.domain.chat.MemoryLedgerItem
@@ -104,11 +107,17 @@ fun ChatMemorySheet(
     vectorIndexProgress: VectorIndexProgress = VectorIndexProgress(),
     activeRetrievalMode: RetrievalMode = RetrievalMode.LEXICAL_ONLY,
     isRerankActive: Boolean = false,
+    crossSessionMemoryEnabled: Boolean = false,
+    conversationMode: ConversationMode = ConversationMode.chat,
+    onToggleConversationMemory: (() -> Unit)? = null,
     onExtractMemories: () -> Unit,
     onAddMemory: (MemoryCategory, String) -> Unit,
+    onUpdateMemory: ((String, MemoryCategory, String) -> Unit)? = null,
     onToggleMemoryPin: (String) -> Unit,
     onToggleMemoryEnabled: (String) -> Unit,
     onDeleteMemory: (String) -> Unit,
+    onDisableAllMemories: (() -> Unit)? = null,
+    onClearAllMemories: (() -> Unit)? = null,
     onAddLedger: (String, String, String) -> Unit,
     onToggleLedgerPin: (String) -> Unit,
     onDeleteLedger: (String) -> Unit,
@@ -133,6 +142,8 @@ fun ChatMemorySheet(
     var editingMemoryId by remember { mutableStateOf<String?>(null) }
     var editMemCat by remember { mutableStateOf(MemoryCategory.preference) }
     var editMemText by remember { mutableStateOf("") }
+    var showBulkMenu by remember { mutableStateOf(false) }
+    var showClearAllConfirm by remember { mutableStateOf(false) }
 
     // Tab 1 state
     var ledgerSearch by remember { mutableStateOf("") }
@@ -147,9 +158,9 @@ fun ChatMemorySheet(
 
     val tabLabels = remember(isZh) {
         if (isZh) {
-            listOf("已保存", "账本", "编年史", "召回")
+            listOf("跨会话", "账本", "编年史", "召回")
         } else {
-            listOf("Saved", "Ledger", "Arcs", "Recall")
+            listOf("Global", "Ledger", "Arcs", "Recall")
         }
     }
     val tabBadges = remember(userMemories.size, waterline.recalledItems.size) {
@@ -174,6 +185,25 @@ fun ChatMemorySheet(
                 item.aliases.joinToString(" "),
             )
         }
+    }
+
+    if (showClearAllConfirm) {
+        GuConfirmDialog(
+            title = if (isZh) "清空全部跨会话记忆？" else "Clear all global memories?",
+            message = if (isZh) {
+                "将删除全部 ${userMemories.size} 条跨会话个人记忆及其向量索引，不会影响各对话的聊天记录、世界书或账本。"
+            } else {
+                "This deletes all ${userMemories.size} cross-session personal memories and their vectors. Chat histories, worldbooks, and ledgers are unaffected."
+            },
+            confirmText = strings.common.delete,
+            cancelText = strings.common.cancel,
+            isDestructive = true,
+            onConfirm = {
+                showClearAllConfirm = false
+                onClearAllMemories?.invoke()
+            },
+            onDismiss = { showClearAllConfirm = false },
+        )
     }
 
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
@@ -218,6 +248,30 @@ fun ChatMemorySheet(
                     ) {
                         item(key = "__mem_toolbar__") {
                             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                if (onToggleConversationMemory != null) {
+                                    GuCard(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp),
+                                    ) {
+                                        val scopeSubtitle = when {
+                                            !crossSessionMemoryEnabled && conversationMode != ConversationMode.chat ->
+                                                if (isZh) "已隔离（文游/小说默认不读取跨会话个人记忆）"
+                                                else "Isolated (RP/Novel ignores global memory by default)"
+                                            !crossSessionMemoryEnabled ->
+                                                if (isZh) "已关闭 · 本对话保持独立，不会串入历史记忆"
+                                                else "Off · This chat stays isolated from global memories"
+                                            else ->
+                                                if (isZh) "已开启 · 仅置顶(📌)常驻，其余按话题相关度按需召回"
+                                                else "On · Pinned items stay active; others recall by topic"
+                                        }
+                                        GuSwitchRow(
+                                            label = if (isZh) "本对话启用跨会话记忆" else "Use global memory in this chat",
+                                            subtitle = scopeSubtitle,
+                                            checked = crossSessionMemoryEnabled,
+                                            onCheckedChange = { onToggleConversationMemory() },
+                                        )
+                                    }
+                                }
                                 // 40dp single-line toolbar: [🔍 检索…] [+ 新增] [✨ AI 提炼]
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -305,18 +359,79 @@ fun ChatMemorySheet(
                                     }
                                 }
 
-                                // Compact count & capacity meta line
+                                // Compact count & capacity meta line + bulk actions
                                 val enabledTok = remember(userMemories) {
                                     userMemories.filter { it.enabled }.sumOf { it.estimatedTokens }
                                 }
-                                GuMetaText(
-                                    text = if (isZh) {
-                                        "共 ${userMemories.size} / 500 条 · 已启用约 ${enabledTok}t（点击条目可编辑）"
-                                    } else {
-                                        "${userMemories.size} / 500 items · ~${enabledTok}t enabled (tap to edit)"
-                                    },
-                                    modifier = Modifier.padding(horizontal = 2.dp),
-                                )
+                                val pinnedCount = remember(userMemories) {
+                                    userMemories.count { it.enabled && it.pinned }
+                                }
+                                Row(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .padding(horizontal = 2.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                ) {
+                                    GuMetaText(
+                                        text = if (isZh) {
+                                            "全局 ${userMemories.size} 条（置顶 $pinnedCount）· 已启用 ~${enabledTok}t"
+                                        } else {
+                                            "${userMemories.size} global ($pinnedCount pinned) · ~${enabledTok}t on"
+                                        },
+                                        modifier = Modifier.weight(1f),
+                                    )
+                                    if (userMemories.isNotEmpty() && (onDisableAllMemories != null || onClearAllMemories != null)) {
+                                        Box {
+                                            TextButton(
+                                                onClick = { showBulkMenu = true },
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 0.dp),
+                                                modifier = Modifier.height(26.dp),
+                                            ) {
+                                                Text(
+                                                    text = if (isZh) "批量管理" else "Manage",
+                                                    color = c.primary,
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Medium,
+                                                )
+                                            }
+                                            GuPopupMenu(
+                                                expanded = showBulkMenu,
+                                                onDismissRequest = { showBulkMenu = false },
+                                            ) {
+                                                if (onDisableAllMemories != null) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = if (isZh) "全部停用（保留条目）" else "Disable all (keep items)",
+                                                                fontSize = 13.5.sp,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showBulkMenu = false
+                                                            onDisableAllMemories()
+                                                        },
+                                                    )
+                                                }
+                                                if (onClearAllMemories != null) {
+                                                    DropdownMenuItem(
+                                                        text = {
+                                                            Text(
+                                                                text = if (isZh) "清空全部跨会话记忆" else "Clear all global memories",
+                                                                color = c.danger,
+                                                                fontSize = 13.5.sp,
+                                                            )
+                                                        },
+                                                        onClick = {
+                                                            showBulkMenu = false
+                                                            showClearAllConfirm = true
+                                                        },
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
                             }
                         }
 
@@ -380,8 +495,12 @@ fun ChatMemorySheet(
                                                 onClick = {
                                                     val clean = editMemText.trim()
                                                     if (clean.isNotEmpty() && (editMemCat != mem.category || clean != mem.content.trim())) {
-                                                        onDeleteMemory(mem.id)
-                                                        onAddMemory(editMemCat, clean)
+                                                        if (onUpdateMemory != null) {
+                                                            onUpdateMemory(mem.id, editMemCat, clean)
+                                                        } else {
+                                                            onDeleteMemory(mem.id)
+                                                            onAddMemory(editMemCat, clean)
+                                                        }
                                                     }
                                                     editingMemoryId = null
                                                 },
@@ -598,9 +717,9 @@ fun ChatMemorySheet(
 
                                 GuMetaText(
                                     text = if (isZh) {
-                                        "${strings.chat.ledgerTabTitle} · ${ledgerItems.size} 条（点击条目可编辑）"
+                                        "${strings.chat.ledgerTabTitle} · ${ledgerItems.size} 条 · 仅限当前对话（不跨会话）"
                                     } else {
-                                        "${strings.chat.ledgerTabTitle} · ${ledgerItems.size} items (tap to edit)"
+                                        "${strings.chat.ledgerTabTitle} · ${ledgerItems.size} items · This chat only"
                                     },
                                     modifier = Modifier.padding(horizontal = 2.dp),
                                 )
@@ -797,12 +916,18 @@ fun ChatMemorySheet(
                         verticalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         item(key = "__ep_header__") {
-                            GuSectionHeader(
-                                title = strings.chat.episodesTitle,
-                                trailing = {
-                                    GuBadge("${episodes.size}", variant = GuBadgeVariant.NEUTRAL)
-                                },
-                            )
+                            Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                                GuSectionHeader(
+                                    title = strings.chat.episodesTitle,
+                                    trailing = {
+                                        GuBadge("${episodes.size}", variant = GuBadgeVariant.NEUTRAL)
+                                    },
+                                )
+                                GuMetaText(
+                                    text = if (isZh) "仅限当前对话的历史归档，不会串入其他对话" else "Archived summaries scoped to this chat only",
+                                    modifier = Modifier.padding(horizontal = 2.dp),
+                                )
+                            }
                         }
                         if (episodes.isEmpty()) {
                             item(key = "__ep_empty__") {

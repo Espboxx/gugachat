@@ -39,6 +39,10 @@ internal data class ComputedPipeline(
 )
 
 internal object ContextRecallAssembler {
+    private const val MIN_CROSS_SESSION_QUERY_CHARS = 4
+    private const val CROSS_SESSION_MIN_BM25 = 0.28
+    private const val CROSS_SESSION_MIN_COSINE = 0.62
+
     fun memoizedMessageCost(
         msg: ChatMessage,
         conversation: ChatConversation,
@@ -164,6 +168,28 @@ internal object ContextRecallAssembler {
             mutedIds = mutedIds,
         )
 
+        fun scoreCrossSessionArchival(maxTokens: Int): ScoreMemoryResult {
+            if (effectiveArchivalMemories.isEmpty() || maxTokens <= 0) return emptyScoreResult()
+            if (query.rawQueryText.length < MIN_CROSS_SESSION_QUERY_CHARS) return emptyScoreResult()
+            return CjkSearch.scoreMemoryCandidates(
+                candidates = effectiveArchivalMemories.map { CjkSearch.chatMemoryToSearchCandidate(it) },
+                query = query,
+                options = ScoreMemoryOptions(
+                    activeTipSeq = Int.MAX_VALUE,
+                    maxTokens = maxTokens,
+                    semanticScores = semanticScores,
+                    semanticScorer = if (semanticScores == null) semanticScorer else null,
+                    minSemanticCosine = max(minSemanticCosine, CROSS_SESSION_MIN_COSINE),
+                    maxResults = min(topKCap, 5),
+                    modelId = modelId,
+                    mutedIds = mutedUserMems,
+                    allowPinnedBypass = false,
+                    minCleanTermsOverride = 2,
+                    minNormBm25Override = CROSS_SESSION_MIN_BM25,
+                ),
+            )
+        }
+
         if (isRp) {
             val validLedger = memoryLedger.filter {
                 it.id !in mutedLedger &&
@@ -262,19 +288,11 @@ internal object ContextRecallAssembler {
             }
 
             val crossModeCap = max(0, min(tailBudget - epRes.usedTokens, ContextBudgetPolicy.totalUserMemoryLimit(memoryBudget) - coreMemoryTokens))
-            val archRes = if (effectiveArchivalMemories.isNotEmpty() && crossModeCap > 0) {
-                CjkSearch.scoreMemoryCandidates(
-                    candidates = effectiveArchivalMemories.map { CjkSearch.chatMemoryToSearchCandidate(it) },
-                    query = query,
-                    options = scoreOptions(Int.MAX_VALUE, crossModeCap, mutedUserMems),
-                )
-            } else {
-                emptyScoreResult()
-            }
+            val archRes = scoreCrossSessionArchival(crossModeCap)
 
             val crossBlock = if (archRes.selected.isNotEmpty()) {
                 val lines = archRes.selected.map { s -> "- [${s.item.category ?: "other"}] ${s.item.content.orEmpty()}" }
-                "<recalled_user_memory>\n${lines.joinToString("\n")}\n</recalled_user_memory>"
+                "<recalled_user_memory>\n以下是可能与当前话题相关的用户历史记忆（仅供按需参考；若与当前主题无关请直接忽略）：\n${lines.joinToString("\n")}\n</recalled_user_memory>"
             } else {
                 ""
             }
@@ -307,15 +325,7 @@ internal object ContextRecallAssembler {
             val epReserve = if (overflowEpisodes.isNotEmpty()) floor(tailBudget * 0.25).toInt() else 0
             val remMemLimit = max(0, ContextBudgetPolicy.totalUserMemoryLimit(memoryBudget) - coreMemoryTokens)
             val memCap = min(max(0, tailBudget - epReserve), remMemLimit)
-            val archRes = if (memCap > 0) {
-                CjkSearch.scoreMemoryCandidates(
-                    candidates = effectiveArchivalMemories.map { CjkSearch.chatMemoryToSearchCandidate(it) },
-                    query = query,
-                    options = scoreOptions(Int.MAX_VALUE, memCap, mutedUserMems),
-                )
-            } else {
-                emptyScoreResult()
-            }
+            val archRes = scoreCrossSessionArchival(memCap)
             dropped += archRes.droppedCount
             if (archRes.retrievalModeUsed == "hybrid") usedHybrid = true
             if (archRes.selected.isNotEmpty()) {
@@ -328,7 +338,7 @@ internal object ContextRecallAssembler {
                     )
                     "- [$tag] ${(s.item.content ?: "").trim()}"
                 }
-                sections.add("<recalled_user_memory>\n以下是与当前话题相关的用户历史项目与备忘（请按需参考）：\n${lines.joinToString("\n")}\n</recalled_user_memory>")
+                sections.add("<recalled_user_memory>\n以下是可能与当前话题相关的用户历史记忆（仅供按需参考；若与当前新对话主题无关请直接忽略，切勿带入其他对话上下文）：\n${lines.joinToString("\n")}\n</recalled_user_memory>")
                 chatTokens += archRes.usedTokens + 24
             }
         }
@@ -583,6 +593,7 @@ internal object ContextRecallAssembler {
                 effectiveTipSeq = slice.effectiveTipSeq,
                 effectiveLimitTokens = effectiveLimitTokens,
                 modelId = effectiveModelId,
+                mutedCoreMemoryIds = ContextBudgetPolicy.mutedIdsForSource(input.mutedRecallKeys, "user_memory_core"),
             )
         }
 
@@ -978,10 +989,34 @@ internal object ContextRecallAssembler {
             }
             constantLoreInspect + triggeredLoreInspect
         }
-        val allRecalled = loreInspect + tailBundle.recalledItems + fileRecallBundle.recalledItems
+        val coreUserMemInspect = prefix.coreMemories.map { mem ->
+            val tag = ContextZonePrefixBuilder.CATEGORY_TAG[mem.category] ?: "其他"
+            val tok = if (effectiveModelId == null && mem.estimatedTokens > 0) {
+                mem.estimatedTokens
+            } else {
+                MemoryExtractor.estimateUserMemoryTokens(mem.content, effectiveModelId)
+            }
+            RecalledMemoryInspectItem(
+                id = mem.id,
+                title = tag,
+                contentPreview = mem.content.take(80),
+                category = mem.category.name,
+                source = "user_memory_core",
+                score = null,
+                estimatedTokens = tok,
+                matchedTerms = emptyList(),
+                triggerKind = "constant",
+            )
+        }
+        val allRecalled = coreUserMemInspect + loreInspect + tailBundle.recalledItems + fileRecallBundle.recalledItems
         val recalledTotalTokens = allRecalled.sumOf { it.estimatedTokens }
 
-        val baseRecallBudgetTokens = when {
+        val coreRecallBudgetAdd = if (coreUserMemInspect.isNotEmpty()) {
+            ContextBudgetPolicy.coreMemoryLimit(input.memoryBudget)
+        } else {
+            0
+        }
+        val baseRecallBudgetTokens = coreRecallBudgetAdd + when {
             isNovel -> conv.novel!!.loreTokenBudget + tailBundle.recallBudgetTokens
             isRp -> conv.rp!!.loreTokenBudget + tailBundle.recallBudgetTokens
             worldbookResult != null -> (input.mountedWorldbooks.firstOrNull()?.worldbook?.tokenBudget ?: 1600) + tailBundle.recallBudgetTokens

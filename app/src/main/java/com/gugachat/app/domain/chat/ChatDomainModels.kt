@@ -72,6 +72,7 @@ data class ChatParams(
     val maxFileTurns: Int = 2,
     val enableReasoning: Boolean = true,
     val enableAutoMemory: Boolean = true,
+    val enableAutoMemoryExtract: Boolean = false,
     val enableAutoConsolidate: Boolean = true,
     val contextWindowOverride: Int? = null,
     val maxHistoryMessages: Int? = null,

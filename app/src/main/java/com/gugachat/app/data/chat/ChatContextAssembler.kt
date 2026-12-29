@@ -108,7 +108,12 @@ class ChatContextAssembler(
         } else {
             emptyList()
         }
-        val globalBooks = assetDao.getGlobalEnabledWorldbooks()
+        val includeGlobalWorldbooks = conv.mode != ConversationMode.chat || !conv.characterCardId.isNullOrBlank()
+        val globalBooks = if (includeGlobalWorldbooks) {
+            assetDao.getGlobalEnabledWorldbooks()
+        } else {
+            emptyList()
+        }
 
         val orderedPairs = ArrayList<Pair<WorldbookEntity, Boolean>>(mountedBooks.size + globalBooks.size)
         val seenIds = HashSet<String>()
@@ -182,7 +187,11 @@ class ChatContextAssembler(
         val loreList = chatDao.getNovelLoreForConversation(conv.id).map { it.toDomain() }
         val ledgerList = chatDao.getMemoryLedgerForConversation(conv.id).map { it.toDomain() }
         val episodeList = episodesOverride ?: chatDao.getMemoryEpisodesForConversation(conv.id).map { it.toDomain() }
-        val userMemList = userMemoryDao.getAll().map { it.toDomain() }
+        val userMemList = if (conv.params.enableAutoMemory) {
+            userMemoryDao.getAll().map { it.toDomain() }
+        } else {
+            emptyList()
+        }
         val chapterList = chatDao.getNovelChaptersForConversation(conv.id).map { it.toDomain() }
         val v4Assets = loadV4Assets(conv)
 
@@ -451,7 +460,7 @@ class ChatContextAssembler(
                 RetrievalCoordinator.OWNER_WORLDBOOK_ENTRY -> wbEntryById[item.id]?.let { RetrievalCoordinator.formatCanonicalTargetText(it.title, it.content) }
                 "rp_ledger" -> ledgerById[item.id]?.let { RetrievalCoordinator.formatCanonicalTargetText(it.title, it.content) }
                 "episode_archived" -> epById[item.id]?.let { RetrievalCoordinator.formatCanonicalTargetText(it.title, it.summary) }
-                "user_memory_archival" -> memById[item.id]?.content
+                "user_memory_archival", "user_memory_core" -> memById[item.id]?.content
                 FileContextBudgeter.FILE_CHUNK_SOURCE -> fileChunkById[item.id]
                 else -> null
             }?.takeIf { it.isNotBlank() } ?: "${item.title}: ${item.contentPreview}"

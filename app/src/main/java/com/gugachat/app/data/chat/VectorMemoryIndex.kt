@@ -581,6 +581,16 @@ class VectorMemoryIndex(
         invalidateCache(conversationId = clean, profileKey = null)
     }
 
+    suspend fun deleteGlobalScope() {
+        withContext(Dispatchers.IO) {
+            dao.deleteByConversationId("")
+        }
+        synchronized(cacheLock) {
+            verifiedEntryHashes.entries.removeAll { it.key.conversationId.isEmpty() }
+        }
+        invalidateCache(conversationId = "", profileKey = null)
+    }
+
     suspend fun clearAll() {
         withContext(Dispatchers.IO) {
             dao.deleteAll()

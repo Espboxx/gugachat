@@ -127,6 +127,10 @@ fun RetrievalSettingsSheet(
     onDismiss: () -> Unit,
     memoryBudget: String = "4K",
     onSetMemoryBudget: ((String) -> Unit)? = null,
+    defaultCrossSessionMemory: Boolean = false,
+    onSetDefaultCrossSessionMemory: ((Boolean) -> Unit)? = null,
+    defaultAutoMemoryExtract: Boolean = false,
+    onSetDefaultAutoMemoryExtract: ((Boolean) -> Unit)? = null,
     sseAutoRetryCount: Int = 3,
     onSetSseAutoRetryCount: ((Int) -> Unit)? = null,
 ) {
@@ -912,8 +916,8 @@ fun RetrievalSettingsSheet(
                     }
                 }
 
-                // 5. Memory Budget & Stream Auto-Retry Group (consolidated from ProfileScreen)
-                if (onSetMemoryBudget != null || onSetSseAutoRetryCount != null) {
+                // 5. Memory Isolation, Budget & Stream Auto-Retry Group (consolidated from ProfileScreen)
+                if (onSetMemoryBudget != null || onSetDefaultCrossSessionMemory != null || onSetSseAutoRetryCount != null) {
                     val memoryIndex = when (memoryBudget.trim().lowercase()) {
                         "2k", "low" -> 0
                         "8k", "high" -> 2
@@ -929,9 +933,47 @@ fun RetrievalSettingsSheet(
 
                     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
                         GuSectionHeader(
-                            title = if (isZh) "记忆预算与流式容错" else "Memory Budget & Stream Resilience",
+                            title = if (isZh) "记忆隔离、预算与流式容错" else "Memory Isolation, Budget & Stream",
                         )
                         GuGroupedCard(modifier = Modifier.fillMaxWidth()) {
+                            if (onSetDefaultCrossSessionMemory != null) {
+                                GuSwitchRow(
+                                    label = if (isZh) "新对话默认启用跨会话记忆" else "Share global memory in new chats",
+                                    subtitle = if (isZh) {
+                                        "默认关闭，确保每次新开普通对话干净隔离；文游与小说始终默认隔离"
+                                    } else {
+                                        "Off by default so new chats start clean; RP and Novel always start isolated"
+                                    },
+                                    checked = defaultCrossSessionMemory,
+                                    onCheckedChange = onSetDefaultCrossSessionMemory,
+                                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                )
+                                if (defaultCrossSessionMemory && onSetDefaultAutoMemoryExtract != null) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 14.dp),
+                                        thickness = 0.5.dp,
+                                        color = c.border.copy(alpha = 0.65f),
+                                    )
+                                    GuSwitchRow(
+                                        label = if (isZh) "新对话默认后台自动提炼" else "Auto-extract memories in new chats",
+                                        subtitle = if (isZh) {
+                                            "开启后每 3 轮仅提炼稳定个人偏好写入全局记忆库，不记录剧情或临时任务"
+                                        } else {
+                                            "Extracts only stable personal preferences every 3 turns; ignores temporary context"
+                                        },
+                                        checked = defaultAutoMemoryExtract,
+                                        onCheckedChange = onSetDefaultAutoMemoryExtract,
+                                        modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                                    )
+                                }
+                                if (onSetMemoryBudget != null || onSetSseAutoRetryCount != null) {
+                                    HorizontalDivider(
+                                        modifier = Modifier.padding(start = 14.dp),
+                                        thickness = 0.5.dp,
+                                        color = c.border.copy(alpha = 0.65f),
+                                    )
+                                }
+                            }
                             if (onSetMemoryBudget != null) {
                                 Column(
                                     modifier = Modifier

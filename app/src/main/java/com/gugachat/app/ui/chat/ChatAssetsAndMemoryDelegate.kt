@@ -105,6 +105,22 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
         }
     }
 
+    fun updateUserMemory(id: String, category: MemoryCategory, content: String) {
+        val clean = content.trim()
+        if (clean.isEmpty()) return
+        host.scope.launch {
+            val m = host.uiFlow.value.userMemories.firstOrNull { it.id == id } ?: return@launch
+            val updated = m.copy(
+                category = category,
+                content = clean,
+                updatedAt = System.currentTimeMillis(),
+                estimatedTokens = MemoryExtractor.estimateUserMemoryTokens(clean),
+            )
+            userMemoryDao.upsert(updated.toEntity())
+            if (updated.enabled) host.scheduleIndexing()
+        }
+    }
+
     fun toggleUserMemoryPin(id: String) {
         host.scope.launch {
             val m = host.uiFlow.value.userMemories.firstOrNull { it.id == id } ?: return@launch
@@ -124,6 +140,34 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
         host.scope.launch {
             userMemoryDao.deleteById(id)
             host.container.retrievalCoordinator.deleteOwnerVector(RetrievalCoordinator.OWNER_USER_MEMORY, id, conversationId = "")
+        }
+    }
+
+    fun disableAllUserMemories() {
+        val isZh = host.container.settingsState.value.language == AppLanguage.ZH
+        host.scope.launch {
+            val now = System.currentTimeMillis()
+            val all = userMemoryDao.getAll().map { it.toDomain() }
+            val toDisable = all.filter { it.enabled }
+            if (toDisable.isEmpty()) {
+                host.container.toastController.show(if (isZh) "当前没有已启用的跨会话记忆" else "No enabled cross-session memories")
+                return@launch
+            }
+            userMemoryDao.upsertAll(toDisable.map { it.copy(enabled = false, updatedAt = now).toEntity() })
+            host.scheduleWaterline(debounceMs = 0L)
+            host.container.toastController.show(
+                if (isZh) "已停用 ${toDisable.size} 条跨会话记忆" else "Disabled ${toDisable.size} cross-session memories",
+            )
+        }
+    }
+
+    fun clearAllUserMemories() {
+        val isZh = host.container.settingsState.value.language == AppLanguage.ZH
+        host.scope.launch {
+            userMemoryDao.clearAll()
+            host.container.retrievalCoordinator.deleteAllUserMemoryVectors()
+            host.scheduleWaterline(debounceMs = 0L)
+            host.container.toastController.show(if (isZh) "已清空全部跨会话记忆" else "Cleared all cross-session memories")
         }
     }
 
@@ -178,7 +222,7 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
 
     fun togglePinRecallItem(source: String, id: String) {
         when (source) {
-            "user_memory_archival" -> toggleUserMemoryPin(id)
+            "user_memory_archival", "user_memory_core" -> toggleUserMemoryPin(id)
             "rp_ledger" -> toggleLedgerPin(id)
             "novel_lore" -> host.toggleNovelLoreAlwaysActive(id)
         }
@@ -189,7 +233,7 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
         host.scope.launch {
             val st = host.uiFlow.value
             when (source) {
-                "user_memory_archival" -> {
+                "user_memory_archival", "user_memory_core" -> {
                     val m = st.userMemories.firstOrNull { it.id == id } ?: return@launch
                     if (m.enabled) {
                         userMemoryDao.upsert(m.copy(enabled = false, updatedAt = System.currentTimeMillis()).toEntity())
@@ -337,8 +381,7 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
                             )
                         }
                         res.firstConversationId?.let { cid ->
-                            host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-                            host.activeConvIdFlow.value = cid
+                            host.activateConversation(cid)
                         }
                         val title = prepared.firstOrNull()?.conversation?.title.orEmpty()
                         host.container.toastController.show(host.strings().rp.importSuccess.fmt("name" to title))
@@ -1301,8 +1344,7 @@ internal class ChatAssetsAndMemoryDelegate(private val host: ChatViewModelHost) 
                 modelId = st.selectedModelId,
             )
         }
-        host.uiFlow.update { it.copy(draftText = "", draftAttachments = emptyList(), draftDiceRoll = null) }
-        host.activeConvIdFlow.value = convId
+        host.activateConversation(convId)
     }
 
     private suspend fun mergeRegexIntoConvRp(

@@ -71,9 +71,10 @@ internal object ContextZonePrefixBuilder {
         memories: List<UserMemory>,
         budget: MemoryBudget,
         modelId: String? = null,
+        mutedCoreIds: Set<String> = emptySet(),
     ): CoreMemoryBlockResult {
-        val enabled = memories.filter { it.enabled && it.content.isNotBlank() }
-        if (enabled.isEmpty()) return CoreMemoryBlockResult("", 0, emptyList())
+        val enabled = memories.filter { it.enabled && it.content.isNotBlank() && it.id !in mutedCoreIds }
+        if (enabled.isEmpty()) return CoreMemoryBlockResult("", 0, emptyList(), emptyList())
 
         val cap = ContextBudgetPolicy.coreMemoryLimit(budget)
         val sorted = enabled.sortedWith(
@@ -83,6 +84,7 @@ internal object ContextZonePrefixBuilder {
         )
 
         val coreLines = ArrayList<String>()
+        val coreIncluded = ArrayList<UserMemory>()
         val archival = ArrayList<UserMemory>()
         var used = 16
 
@@ -92,10 +94,13 @@ internal object ContextZonePrefixBuilder {
             } else {
                 MemoryExtractor.estimateUserMemoryTokens(mem.content, modelId)
             }
-            val isCoreCandidate = mem.pinned || mem.category == MemoryCategory.rule || mem.category == MemoryCategory.profile
+            // Only explicitly user-pinned memories enter unconditional Zone 0 Core Memory.
+            // Unpinned profile/rule/preference/project items stay in archival and recall strictly on demand.
+            val isCoreCandidate = mem.pinned
             if (isCoreCandidate && used + tok <= cap) {
                 val tag = CATEGORY_TAG[mem.category] ?: "其他"
                 coreLines.add("- [$tag] ${mem.content.trim()}")
+                coreIncluded.add(mem)
                 used += tok
             } else {
                 archival.add(mem)
@@ -103,12 +108,12 @@ internal object ContextZonePrefixBuilder {
         }
 
         val block = if (coreLines.isNotEmpty()) {
-            "<user_core_memory>\n以下是用户的核心长期记忆与偏好（请始终遵守）：\n${coreLines.joinToString("\n")}\n</user_core_memory>"
+            "<user_core_memory>\n以下是用户置顶的跨会话个人偏好与约束（仅在与当前对话主题相关时自然参考，切勿在无关新话题中强行提及或混入其他对话上下文）：\n${coreLines.joinToString("\n")}\n</user_core_memory>"
         } else {
             ""
         }
         val actualTokens = if (block.isNotEmpty()) ContextBudgetPolicy.estimateTextTokens(block, modelId) + 8 else 0
-        return CoreMemoryBlockResult(block, actualTokens, archival)
+        return CoreMemoryBlockResult(block, actualTokens, archival, coreIncluded)
     }
 
     fun buildSystemPrefix(
@@ -121,6 +126,7 @@ internal object ContextZonePrefixBuilder {
         effectiveTipSeq: Int,
         effectiveLimitTokens: Int,
         modelId: String? = null,
+        mutedCoreMemoryIds: Set<String> = emptySet(),
     ): SystemPrefixResult {
         val isNovel = conversation.mode == ConversationMode.novel && conversation.novel != null
         val isRp = conversation.mode == ConversationMode.rp && conversation.rp != null
@@ -135,7 +141,7 @@ internal object ContextZonePrefixBuilder {
         val chronicleText = partitioned.chronicleText
 
         val effectiveMemories = if (conversation.params.enableAutoMemory) memories else emptyList()
-        val coreMem = buildCoreUserMemoryBlock(effectiveMemories, memoryBudget, modelId)
+        val coreMem = buildCoreUserMemoryBlock(effectiveMemories, memoryBudget, modelId, mutedCoreMemoryIds)
 
         val activeChapter = if (isNovel) {
             val cid = conversation.novel!!.activeChapterId
@@ -200,6 +206,7 @@ internal object ContextZonePrefixBuilder {
             archivalUserMemories = coreMem.archivalMemories,
             overflowEpisodes = partitioned.overflowEpisodes,
             baseSystemTokens = baseSystemTok,
+            coreMemories = coreMem.coreMemories,
         )
     }
 
@@ -229,7 +236,8 @@ internal object ContextZonePrefixBuilder {
         val chronicleText = partitioned.chronicleText
 
         val effectiveMemories = if (conv.params.enableAutoMemory) input.memories else emptyList()
-        val coreMem = buildCoreUserMemoryBlock(effectiveMemories, input.memoryBudget, modelId)
+        val mutedCoreIds = ContextBudgetPolicy.mutedIdsForSource(input.mutedRecallKeys, "user_memory_core")
+        val coreMem = buildCoreUserMemoryBlock(effectiveMemories, input.memoryBudget, modelId, mutedCoreIds)
 
         val activeChapter = if (isNovel) {
             val cid = conv.novel!!.activeChapterId
@@ -365,6 +373,7 @@ internal object ContextZonePrefixBuilder {
             archivalUserMemories = coreMem.archivalMemories,
             overflowEpisodes = partitioned.overflowEpisodes,
             baseSystemTokens = baseSystemTok,
+            coreMemories = coreMem.coreMemories,
         )
     }
 

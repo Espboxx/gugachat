@@ -74,6 +74,8 @@ data class AppSettings(
     val defaultMinOutputRp: Int? = null,
     val defaultMinOutputNovel: Int? = null,
     val defaultAutoContinueShort: Boolean = false,
+    val defaultCrossSessionMemory: Boolean = false,
+    val defaultAutoMemoryExtract: Boolean = false,
     val retrievalSettings: RetrievalSettings = RetrievalSettings(),
     val tokenCalibrationMap: Map<String, Double> = emptyMap(),
     val lastStudioSubtab: Int? = null,
@@ -118,6 +120,8 @@ class SettingsStore(private val context: Context) {
         val DEFAULT_MIN_OUTPUT_RP = intPreferencesKey("default_min_output_rp")
         val DEFAULT_MIN_OUTPUT_NOVEL = intPreferencesKey("default_min_output_novel")
         val DEFAULT_AUTO_CONTINUE_SHORT = booleanPreferencesKey("default_auto_continue_short")
+        val DEFAULT_CROSS_SESSION_MEMORY = booleanPreferencesKey("default_cross_session_memory")
+        val DEFAULT_AUTO_MEMORY_EXTRACT = booleanPreferencesKey("default_auto_memory_extract")
         val RETRIEVAL_SETTINGS_JSON = stringPreferencesKey("retrieval_settings_json")
         val TOKEN_CALIBRATION_MAP_JSON = stringPreferencesKey("token_calibration_map_json")
         val LAST_STUDIO_SUBTAB = intPreferencesKey("last_studio_subtab")
@@ -158,6 +162,8 @@ class SettingsStore(private val context: Context) {
             defaultMinOutputRp = OutputLengthPolicy.normalizeMinOutputChars(prefs[Keys.DEFAULT_MIN_OUTPUT_RP]),
             defaultMinOutputNovel = OutputLengthPolicy.normalizeMinOutputChars(prefs[Keys.DEFAULT_MIN_OUTPUT_NOVEL]),
             defaultAutoContinueShort = prefs[Keys.DEFAULT_AUTO_CONTINUE_SHORT] ?: false,
+            defaultCrossSessionMemory = prefs[Keys.DEFAULT_CROSS_SESSION_MEMORY] ?: false,
+            defaultAutoMemoryExtract = prefs[Keys.DEFAULT_AUTO_MEMORY_EXTRACT] ?: false,
             retrievalSettings = decodeRetrievalSettings(prefs[Keys.RETRIEVAL_SETTINGS_JSON]),
             tokenCalibrationMap = decodeTokenCalibrationMap(prefs[Keys.TOKEN_CALIBRATION_MAP_JSON]),
             lastStudioSubtab = prefs[Keys.LAST_STUDIO_SUBTAB]?.takeIf { it >= 0 },
@@ -191,6 +197,16 @@ class SettingsStore(private val context: Context) {
 
     suspend fun setMemoryBudget(budget: String) {
         context.settingsDataStore.edit { it[Keys.MEMORY_BUDGET] = normalizeMemoryBudget(budget) }
+    }
+
+    suspend fun setDefaultMemoryPrefs(
+        crossSessionMemory: Boolean? = null,
+        autoExtract: Boolean? = null,
+    ) {
+        context.settingsDataStore.edit { prefs ->
+            crossSessionMemory?.let { prefs[Keys.DEFAULT_CROSS_SESSION_MEMORY] = it }
+            autoExtract?.let { prefs[Keys.DEFAULT_AUTO_MEMORY_EXTRACT] = it }
+        }
     }
 
     suspend fun setSseAutoRetryCount(count: Int) {
